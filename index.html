@@ -1,0 +1,2761 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1410">
+<title>破幕分析 · Silver Palace</title>
+<meta name="description" content="导入 Silver Palace 的破幕记录，按卡池统计出金抽数、歪卡次数、保底进度和四星分布。数据只保存在你的浏览器里。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b1410'/%3E%3Cpath d='M32 8l6 18 18 6-18 6-6 18-6-18-18-6 18-6z' fill='%23e3b866'/%3E%3C/svg%3E">
+<style>
+:root {
+  --blue-1: #24190f;
+  --blue-2: #a8762f;
+  --blue-3: #e3b866;
+  --ink: #3d2f22;
+  --ink-soft: #7d6a55;
+  --card: #fbf3e4;
+  --card-2: #fffaf1;
+  --line: #e9dcc4;
+  --gold: #e9b23f;
+  --green: #2fbf55;
+  --yellow: #f0c050;
+  --red: #ee5a4b;
+  --purple: #9a6cd8;
+  --radius: 18px;
+  font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "PingFang SC", "Microsoft YaHei", serif;
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ===== In-game style player card: framed portrait + title plate + UID ===== */
+.profile { align-items: center; gap: 18px; }
+.player-head { position: relative; flex: none; width: 104px; height: 104px; padding: 0; border: 0; background: none; cursor: pointer; }
+.player-head-img, .player-head-ph { position: absolute; left: 11%; top: 11%; width: 70%; height: 70%; object-fit: cover; }
+.player-head-ph { display: grid; place-items: center; background: linear-gradient(150deg, #39305e, #1b1730); color: #e9e1ff; font-size: 2rem; font-weight: 800; }
+.player-head-frame { position: absolute; inset: -4%; width: 108%; height: 108%; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0,0,0,.55)); }
+.player-head:hover .player-head-frame { filter: drop-shadow(0 0 10px rgba(217,178,106,.7)); }
+.player-head::after { content: "更换"; position: absolute; right: 2px; bottom: -4px; font-size: .7rem; padding: 1px 7px; border-radius: 999px; background: rgba(13,18,32,.85); color: var(--sp-gold-2); border: 1px solid var(--sp-line); opacity: 0; transition: opacity .2s; }
+.player-head:hover::after, .player-head:focus-visible::after { opacity: 1; }
+
+.title-plate {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 240px; max-width: 100%; height: 48px; padding: 0 58px 0 26px; margin-bottom: 6px;
+  background: url("assets/ui/title-plate.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,.5));
+}
+.title-plate span {
+  color: #fff; font-size: 1.02rem; font-weight: 700; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 0 8px var(--tg, rgba(180,160,255,.6)), 0 1px 2px rgba(0,0,0,.8);
+}
+.title-plate::before {
+  content: ""; position: absolute; inset: 9px 44px 9px 10px; border-radius: 4px; pointer-events: none;
+  box-shadow: inset 0 0 18px -4px var(--tg, transparent);
+}
+.profile-name { font-size: 1.25rem; }
+.profile-uid { font-family: "Segoe UI", Arial, sans-serif; font-size: .88rem; letter-spacing: .04em; color: rgba(233,237,245,.72); text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.profile-sub { margin-top: 2px; }
+
+.avatar.has-head { padding: 0; background: #1c2336; }
+.avatar.has-head img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chip.has-head { padding-left: 3px; }
+.chip.has-head img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,.5); }
+
+.avatar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; }
+.avatar-opt { border: 0; padding: 6px; border-radius: 12px; background: #ece7dc; display: grid; gap: 4px; justify-items: center; font-size: .85rem; color: #3d2f22; }
+.avatar-opt img { width: 72px; height: 72px; border-radius: 8px; object-fit: cover; box-shadow: 0 0 0 2px #9e76d6; }
+.avatar-opt.rk-5 img { box-shadow: 0 0 0 2px #cc9921; }
+.avatar-opt.is-current { background: #3a2f55; color: #fff; }
+.avatar-opt:hover { background: #ddd3c2; }
+.avatar-opt.is-current:hover { background: #3a2f55; }
+@media (max-width: 560px) {
+  .player-head { width: 86px; height: 86px; }
+  .title-plate { min-width: 0; height: 42px; padding: 0 48px 0 20px; }
+  .title-plate span { font-size: .92rem; }
+}
+
+
+/* ===== Highlighted detective titles: each tier has its own accent so the verdict stands out from base UI ===== */
+.tier-abyss   { --t1: #ff6b6b; --t2: #a3243b; --tg: rgba(255,80,90,.45);  --tb: rgba(120,20,40,.55); }
+.tier-unlucky { --t1: #ffa26b; --t2: #a4532a; --tg: rgba(255,150,90,.4);  --tb: rgba(110,50,25,.5); }
+.tier-normal  { --t1: #7fe0c4; --t2: #2c8a72; --tg: rgba(90,220,180,.35); --tb: rgba(20,80,70,.5); }
+.tier-lucky   { --t1: #ffe08a; --t2: #c8902d; --tg: rgba(255,210,110,.5); --tb: rgba(120,85,20,.5); }
+.tier-godlike { --t1: #ffffff; --t2: #e0a8ff; --tg: rgba(230,170,255,.6); --tb: rgba(90,40,130,.55); }
+.tier-pending { --t1: #d8deea; --t2: #7a879f; --tg: rgba(200,210,230,.25); --tb: rgba(40,50,70,.5); }
+
+.verdict {
+  position: relative; overflow: hidden;
+  margin: 2px 16px 14px; padding: 18px 20px 16px;
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--tb), transparent 60%),
+    linear-gradient(135deg, rgba(255,255,255,.06), rgba(255,255,255,.01));
+  border: 1px solid var(--t2);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.04) inset, 0 0 32px -6px var(--tg), 0 10px 30px rgba(0,0,0,.35);
+}
+.verdict::after {
+  content: ""; position: absolute; top: -60%; left: -40%; width: 40%; height: 220%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.14), transparent);
+  transform: rotate(18deg); animation: verdict-shine 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes verdict-shine { 0%, 60% { left: -40%; } 100% { left: 130%; } }
+.verdict-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.verdict-tag { font-size: .78rem; letter-spacing: .18em; color: var(--t1); opacity: .85; }
+.verdict-lv {
+  font-weight: 800; font-size: .95rem; color: #120d06; padding: 2px 10px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--t1), var(--t2)); box-shadow: 0 0 14px var(--tg);
+}
+.verdict-lv small { font-weight: 600; opacity: .65; margin-left: 1px; }
+.verdict-title {
+  margin: 10px 0 8px; font-size: clamp(1.45rem, 4.6vw, 2.05rem); line-height: 1.25; letter-spacing: .04em;
+  font-family: "Noto Serif SC", "Source Han Serif SC", serif; font-weight: 900;
+  background: linear-gradient(180deg, #fff 0%, var(--t1) 55%, var(--t2) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 12px var(--tg)) drop-shadow(0 2px 2px rgba(0,0,0,.5));
+}
+.verdict-comment {
+  position: relative; margin: 0 0 10px; padding: 10px 14px 10px 34px; border-radius: 10px;
+  color: #fff; font-size: 1rem; line-height: 1.65;
+  background: rgba(0,0,0,.28); border-left: 3px solid var(--t1);
+}
+.verdict-comment::before {
+  content: "“"; position: absolute; left: 10px; top: 2px; font-size: 1.8rem; line-height: 1;
+  color: var(--t1); font-family: Georgia, serif;
+}
+.verdict-meta { margin: 0; font-size: .85rem; color: var(--t1); opacity: .8; }
+
+.statline .career { position: relative; background: linear-gradient(180deg, var(--tb), transparent); }
+.career-label { display: block; }
+.career-label em { font-style: normal; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: .72rem; font-weight: 800; color: #120d06; background: linear-gradient(135deg, var(--t1), var(--t2)); }
+.statline .career .career-title { color: var(--t1) !important; text-shadow: 0 0 12px var(--tg); font-weight: 800; }
+.career-comment {
+  margin: 10px 0 0; padding: 9px 14px; border-radius: 12px; font-size: .9rem; line-height: 1.6;
+  color: #fff; background: linear-gradient(90deg, var(--tb), rgba(13,18,32,.55));
+  border: 1px solid var(--t2); box-shadow: 0 0 18px -8px var(--tg); backdrop-filter: blur(8px);
+}
+.career-comment::before { content: "生涯评语 · "; color: var(--t1); font-weight: 700; }
+.rating { padding-top: 16px; }
+.rating .rating-stamp { display: none; }
+@media (max-width: 560px) {
+  .verdict { margin: 0 12px 12px; padding: 16px 14px 14px; }
+  .verdict-comment { font-size: .92rem; }
+}
+@media (prefers-reduced-motion: reduce) { .verdict::after { animation: none; display: none; } }
+
+
+* { box-sizing: border-box; }
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+html { background: #120d0a; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-size: 1rem;
+  line-height: 1.55;
+  background:
+    radial-gradient(900px 520px at 85% -5%, rgba(232,140,58,.32), transparent 62%),
+    radial-gradient(800px 600px at -10% 30%, rgba(170,110,50,.18), transparent 60%),
+    linear-gradient(180deg, #2a1d14 0%, #1b1410 45%, #120d0a 100%);
+  background-attachment: fixed;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #ffd66b; outline-offset: 2px; }
+
+.app { max-width: 820px; margin: 0 auto; padding: 0 16px 120px; }
+
+.hero { color: #fff; padding-top: max(16px, env(safe-area-inset-top)); }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; letter-spacing: .02em; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: rgba(227,184,102,.14); border: 1px solid rgba(227,184,102,.45); color: #e3b866; font-size: 1.1rem; }
+.top-actions { display: flex; gap: 8px; }
+.ghost-btn { border: 1px solid rgba(227,184,102,.5); background: rgba(227,184,102,.08); color: #f3dfb3; border-radius: 999px; padding: 7px 14px; font-size: .9rem; }
+.ghost-btn:hover { background: rgba(227,184,102,.18); }
+
+.profile { display: flex; align-items: center; gap: 14px; }
+.avatar-lg { flex: none; width: 72px; height: 72px; border-radius: 12px; display: grid; place-items: center; font-size: 2rem; font-weight: 800; color: #1b1410; background: linear-gradient(145deg, #e9c77d, #9c6a2c); border: 2px solid rgba(255,230,180,.8); box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+.profile-main { min-width: 0; flex: 1; }
+.profile-name { display: flex; align-items: center; gap: 8px; font-size: 1.35rem; font-weight: 700; }
+.profile-name button { border: 0; background: none; color: rgba(255,255,255,.75); padding: 2px 6px; font-size: .85rem; border-radius: 8px; }
+.profile-name button:hover { background: rgba(255,255,255,.15); }
+.profile-sub { color: rgba(255,255,255,.75); font-size: .9rem; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.uid-btn { border: 0; background: none; color: inherit; padding: 0; font-size: inherit; }
+.account-select { appearance: none; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center; color: #fff; border-radius: 999px; padding: 3px 30px 3px 12px; font-size: .88rem; }
+.account-select option { color: #222; }
+
+.statline { margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 12px; background: rgba(227,184,102,.07); border: 1px solid rgba(227,184,102,.3); }
+.statline > div { padding: 10px 12px; text-align: center; font-size: .9rem; color: rgba(255,255,255,.78); }
+.statline > div + div { border-left: 1px solid rgba(227,184,102,.22); }
+.statline strong { display: block; color: #f6ead4; font-size: 1.1rem; }
+
+main { margin-top: 18px; display: grid; gap: 16px; }
+.panel { background: var(--card); border-radius: var(--radius); box-shadow: 0 14px 34px rgba(0,0,0,.4); overflow: hidden; }
+
+.rating { position: relative; padding: 18px 0 16px; background: linear-gradient(180deg, #f6e8cf, #efdcb9); }
+.rating-ribbon { display: inline-flex; align-items: center; gap: 12px; padding: 8px 34px 8px 16px; color: #fff; background: linear-gradient(90deg, #1fa64a, #42c869); clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 50%, 100% 100%, 0 100%); margin-left: -2px; }
+.rating-ribbon { background: linear-gradient(90deg, #3f7f50, #5aa56b); }
+.rating-ribbon.is-gold { background: linear-gradient(90deg, #9c6a2c, #c9963a); }
+.rating-ribbon.is-red { background: linear-gradient(90deg, #c8372a, #ee5a4b); }
+.rating-ribbon small { display: block; font-size: .78rem; line-height: 1.2; opacity: .92; writing-mode: horizontal-tb; }
+.rating-title { font-size: 1.3rem; font-weight: 800; letter-spacing: .04em; }
+.rating-stamp { position: absolute; right: 16px; top: 14px; transform: rotate(8deg); text-align: center; color: rgba(125,95,60,.55); border: 2px solid rgba(125,95,60,.35); border-radius: 50%; width: 96px; height: 96px; display: grid; place-content: center; font-size: .8rem; line-height: 1.35; }
+.summary { display: flex; gap: 10px; overflow-x: auto; padding: 14px 16px 2px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.summary::-webkit-scrollbar { display: none; }
+.sum-card { flex: 0 0 calc((100% - 20px) / 3.15); min-width: 150px; scroll-snap-align: start; text-align: center; border: 0; background: var(--card-2); border-radius: 14px; padding: 12px 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.sum-card.is-active { box-shadow: inset 0 0 0 2px var(--gold); }
+.sum-card h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.sum-total { font-size: 2rem; font-weight: 800; line-height: 1.2; margin: 2px 0 8px; }
+.sum-total small { font-size: .9rem; font-weight: 600; margin-left: 4px; }
+.sum-foot { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding-top: 8px; font-size: 1rem; }
+.sum-foot span { display: block; font-size: .75rem; color: var(--ink-soft); }
+.off { color: var(--red); }
+
+.pool { background: var(--card-2); padding: 4px 0 16px; }
+.pool-tabs { display: flex; align-items: center; gap: 4px; padding: 10px 12px 0; overflow-x: auto; scrollbar-width: none; }
+.pool-tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; flex: none; border: 0; background: none; padding: 8px 10px 12px; font-size: 1.08rem; color: var(--ink-soft); }
+.tab.is-active { color: var(--ink); font-weight: 700; }
+.tab.is-active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 4px; height: 3px; border-radius: 3px; background: #8a5a2b; }
+.four-toggle { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: .88rem; white-space: nowrap; padding-left: 8px; }
+.switch { position: relative; width: 46px; height: 26px; border-radius: 999px; border: 0; background: #d7c9b2; transition: background .2s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; }
+.switch[aria-checked="true"] { background: var(--gold); }
+.switch[aria-checked="true"]::after { transform: translateX(20px); }
+
+.pool-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 16px 6px; }
+.pool-stats div { background: var(--card); border-radius: 12px; padding: 8px; text-align: center; }
+.pool-stats strong { display: block; font-size: 1.15rem; }
+.pool-stats span { font-size: .78rem; color: var(--ink-soft); }
+
+.list { margin: 6px 16px 0; }
+.row { display: grid; grid-template-columns: 82px 1fr; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row-left { text-align: center; font-size: .85rem; color: var(--ink-soft); }
+.avatar { width: 58px; height: 58px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.4rem; color: #fff; background: linear-gradient(150deg, #e7a64a, #b8642a); text-shadow: 0 1px 2px rgba(0,0,0,.25); position: relative; overflow: hidden; }
+.avatar.is-weapon::before { content: "⚔"; position: absolute; right: 3px; bottom: 0; font-size: .7rem; opacity: .85; }
+.avatar.is-unknown { background: linear-gradient(150deg, #c9b28f, #a2876a); font-size: 1.8rem; }
+.row-left .avatar { margin-left: auto; margin-right: auto; }
+.share-hint { margin: 10px 20px 0; padding: 8px 12px; border-radius: 8px; background: rgba(79,154,98,.14); color: #2f7a45; font-size: .88rem; font-weight: 600; }
+.row-name { font-size: .82rem; line-height: 1.2; color: var(--ink); margin-top: 3px; white-space: normal; overflow: visible; word-break: break-all; overflow-wrap: anywhere; }
+.bar-line { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.track { flex: 1; min-width: 0; }
+.row-main { min-width: 0; padding-top: 9px; }
+.bar { position: relative; height: 40px; border-radius: 6px; display: flex; align-items: center; padding: 0 12px; color: #fff; font-weight: 800; font-size: 1.15rem; white-space: nowrap; background-image: repeating-linear-gradient(-55deg, rgba(255,255,255,.14) 0 12px, transparent 12px 24px); min-width: 74px; }
+.bar small { font-size: .85rem; margin-left: 4px; font-weight: 600; }
+.bar.green { background-color: var(--green); }
+.bar.yellow { background-color: var(--yellow); }
+.bar.red { background-color: var(--red); }
+.bar.grey { background-color: #b9a88c; }
+.tag { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--red); font-weight: 800; border: 2px solid var(--red); background: #fff1ee; font-size: .95rem; }
+.tag.is-guarantee { color: #6b4fbf; border-color: #8b6fd6; background: #f3eeff; font-size: .8rem; }
+.fours { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; font-size: .82rem; color: #fff; background: linear-gradient(150deg, #a57ee0, #7d55c4); }
+.chip b { background: rgba(0,0,0,.2); border-radius: 6px; padding: 0 5px; font-size: .75rem; }
+.chip.is-weapon { background: linear-gradient(150deg, #9b8bd0, #6a5ab0); }
+.empty-pool { text-align: center; color: var(--ink-soft); padding: 30px 16px; }
+.more-btn { display: block; margin: 12px auto 0; border: 1px solid var(--line); background: var(--card); color: var(--ink-soft); border-radius: 999px; padding: 6px 18px; font-size: .9rem; }
+
+.welcome { padding: 28px 22px; }
+.welcome h1 { margin: 0 0 6px; font-size: 1.6rem; }
+.welcome p { margin: 0 0 18px; color: var(--ink-soft); }
+.welcome-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.welcome-card { text-align: left; border: 0; border-radius: 14px; padding: 14px 16px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--line); }
+.welcome-card strong { display: block; font-size: 1.05rem; }
+.welcome-card span { font-size: .88rem; color: var(--ink-soft); }
+.welcome-card.is-primary { background: linear-gradient(135deg, #3a2a1c, #1b1410); color: #f6ead4; box-shadow: inset 0 0 0 1px #c9963a; }
+.welcome-card.is-primary span { color: rgba(255,255,255,.8); }
+.feature-list { margin: 22px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; color: var(--ink-soft); font-size: .92rem; }
+.feature-list li::before { content: "✦"; color: var(--gold); margin-right: 8px; }
+
+.demo-banner { background: #fff4d6; color: #7a5a12; padding: 10px 16px; border-radius: 14px; font-size: .9rem; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.demo-banner button { border: 0; background: #7a5a12; color: #fff; border-radius: 999px; padding: 5px 12px; font-size: .85rem; white-space: nowrap; }
+
+.foot { text-align: center; color: rgba(255,255,255,.7); font-size: .8rem; margin-top: 26px; padding: 0 12px; }
+
+.fab { position: fixed; right: max(16px, calc((100vw - 820px) / 2 - 76px)); bottom: max(24px, env(safe-area-inset-bottom)); display: grid; gap: 14px; z-index: 5; }
+.fab-btn { width: 66px; height: 66px; border-radius: 50%; border: 1px solid rgba(227,184,102,.6); background: rgba(27,20,16,.92); color: #f3dfb3; display: grid; place-items: center; align-content: center; gap: 2px; box-shadow: 0 10px 24px rgba(0,0,0,.4); font-size: .78rem; }
+.fab-btn svg { width: 24px; height: 24px; }
+.fab-btn:hover { background: #2a1d14; }
+
+dialog.sheet { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 40px); border: 0; border-radius: 20px; padding: 0 20px 20px; background: #fffaf1; color: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.35); }
+dialog.sheet::backdrop { background: rgba(10,18,50,.55); backdrop-filter: blur(4px); }
+.sheet-head { position: sticky; top: 0; background: #fffaf1; display: flex; align-items: center; justify-content: space-between; padding: 18px 0 10px; z-index: 1; }
+.sheet-head h2 { margin: 0; font-size: 1.2rem; }
+.icon-btn { border: 0; background: var(--card); width: 34px; height: 34px; border-radius: 50%; font-size: 1.3rem; line-height: 1; color: var(--ink-soft); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-radius: 12px; padding: 4px; margin-bottom: 14px; }
+.seg-btn { border: 0; background: none; border-radius: 9px; padding: 8px; font-size: .95rem; color: var(--ink-soft); }
+.seg-btn.is-active { background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.steps { margin: 0 0 14px; padding-left: 1.3em; display: grid; gap: 8px; font-size: .95rem; }
+kbd { font-family: inherit; font-size: .82rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; background: #fff; }
+.code-box { margin-top: 8px; background: #2b2a33; color: #e9e6ff; border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.code-box code { font-family: ui-monospace, Consolas, monospace; font-size: .76rem; max-height: 84px; overflow: auto; word-break: break-all; white-space: pre-wrap; }
+.small-btn { justify-self: start; border: 0; background: #ffd66b; color: #3d2f22; border-radius: 8px; padding: 4px 12px; font-size: .85rem; font-weight: 700; }
+.field-label { display: block; font-weight: 700; margin-bottom: 6px; font-size: .95rem; }
+textarea, input[type="text"] { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; font-size: .9rem; resize: vertical; }
+textarea#gachaUrl { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
+.hint { font-size: .82rem; color: var(--ink-soft); margin: 6px 0 0; }
+.lead { margin: 0 0 12px; color: var(--ink-soft); font-size: .95rem; }
+.sheet-actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.primary-btn { border: 0; border-radius: 12px; padding: 11px 22px; font-weight: 700; color: #1b1410; background: linear-gradient(135deg, #e9c77d, #b98a35); }
+.primary-btn:disabled { opacity: .55; cursor: progress; }
+.text-btn { border: 0; background: none; color: var(--ink-soft); padding: 8px 10px; border-radius: 10px; }
+.text-btn:hover { background: var(--card); }
+.danger-btn { border: 1px solid #f2c3bd; background: #fff3f1; color: #c0392b; border-radius: 12px; padding: 9px 16px; }
+.secondary-btn { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 9px 16px; }
+.progress { margin-top: 14px; }
+.progress-bar { height: 8px; border-radius: 8px; background: var(--card); overflow: hidden; }
+.progress-bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b98a35, #e9c77d); transition: width .3s; }
+.progress p { margin: 6px 0 0; font-size: .88rem; color: var(--ink-soft); }
+.form-msg { min-height: 1.4em; margin: 10px 0 0; font-size: .9rem; }
+.form-msg.is-error { color: #c0392b; }
+.form-msg.is-ok { color: #1d8a3e; }
+.drop { display: grid; place-items: center; gap: 4px; padding: 34px 16px; border: 2px dashed #d8c7a8; border-radius: 16px; background: var(--card); text-align: center; cursor: pointer; }
+.drop.is-over { border-color: var(--blue-2); background: #eef3ff; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drop span { color: var(--ink-soft); font-size: .9rem; }
+.drop { position: relative; }
+.drop strong { font-size: 1rem; }
+.drop:focus-within { outline: 3px solid #ffd66b; outline-offset: 2px; }
+.import-sheet { width: min(760px, calc(100vw - 24px)); }
+.import-sheet .seg { margin-top: 2px; }
+.shot-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin-top: 12px; }
+.shot-list:empty { display: none; }
+.shot { position: relative; margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.shot img { display: block; width: 100%; height: 76px; object-fit: cover; object-position: top; }
+.shot figcaption { padding: 4px 8px; font-size: .8rem; color: var(--ink-soft); }
+.shot.is-done figcaption { color: #1d8a3e; }
+.shot.is-error { border-color: #f2c3bd; }
+.shot.is-error figcaption { color: #c0392b; }
+.shot-del { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(20,14,10,.7); color: #fff; font-size: 1rem; line-height: 1; }
+.review-wrap { max-height: min(48vh, 460px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.review { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.review th { position: sticky; top: 0; z-index: 1; background: #6e6d6d; color: #f4f1ec; font-weight: 600; text-align: left; padding: 8px; white-space: nowrap; }
+.review td { padding: 4px; border-top: 1px solid var(--line); }
+.review input, .review select { width: 100%; min-width: 0; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; background: transparent; font-size: .9rem; }
+.review input:hover, .review select:hover, .review input:focus, .review select:focus { border-color: var(--line); background: #fff; }
+.review [data-field="time"] { min-width: 168px; font-variant-numeric: tabular-nums; }
+.review .name-in { min-width: 120px; font-weight: 700; }
+.review select { min-width: 84px; }
+.review .is-warn { background: #fff4cc; border-color: #f0c050; }
+.review tr.rk-4 .name-in { color: #8a5cc8; }
+.review tr.rk-5 .name-in { color: #b07f12; }
+.review tr.rk-5 td:first-child { box-shadow: inset 3px 0 0 #cc9921; }
+.review tr.rk-4 td:first-child { box-shadow: inset 3px 0 0 #9e76d6; }
+.row-del { width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); font-size: 1.1rem; }
+.row-del:hover { background: #fff3f1; color: #c0392b; }
+.uid-field { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: .92rem; }
+.uid-field span { flex: none; font-weight: 700; }
+.uid-field input { max-width: 220px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vid-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.import-sheet .seg { grid-template-columns: repeat(3, 1fr); }
+.vid-slot { position: relative; display: grid; gap: 4px; padding: 16px 12px; border: 2px dashed #d8c7a8; border-radius: 14px; background: var(--card); text-align: center; cursor: pointer; }
+.vid-slot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.vid-slot strong { font-size: 1rem; color: #3d2f22; }
+.vid-slot span { font-size: .82rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vid-slot.is-set { border-style: solid; border-color: #b98a35; background: #fff7e6; }
+.vid-slot.is-done { border-color: #1d8a3e; background: #effaf2; }
+.vid-slot.is-done span { color: #1d8a3e; }
+.vid-slot:focus-within { outline: 3px solid #ffd66b; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .review thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .review, .review tbody { display: block; }
+  .review tr { display: grid; grid-template-columns: 1fr 1.25fr 1fr 34px; gap: 5px; padding: 8px 6px 8px 9px; border-top: 1px solid var(--line); position: relative; }
+  .review tr:first-child { border-top: 0; }
+  .review td { display: block; padding: 0; border: 0; min-width: 0; }
+  .review td:nth-child(1) { grid-column: 1 / 4; grid-row: 1; }
+  .review td:nth-child(2) { grid-column: 1 / 4; grid-row: 2; }
+  .review td:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .review td:nth-child(4) { grid-column: 2; grid-row: 3; }
+  .review td:nth-child(5) { grid-column: 3; grid-row: 3; }
+  .review td:nth-child(6) { grid-column: 4; grid-row: 1; }
+  .review select { padding: 6px 4px; font-size: .86rem; }
+  .review-wrap { max-height: 56vh; }
+}
+@media (max-width: 440px) {
+  dialog.sheet { padding: 0 14px 16px; }
+  .review tr { grid-template-columns: 1fr 1fr 30px; }
+  .review td:nth-child(1) { grid-column: 1 / 3; }
+  .review td:nth-child(2) { grid-column: 1 / 3; }
+  .review td:nth-child(3) { grid-column: 1; grid-row: 3; }
+  .review td:nth-child(5) { grid-column: 2; grid-row: 3; }
+  .review td:nth-child(4) { grid-column: 1 / 3; grid-row: 4; }
+  .review td:nth-child(6) { grid-column: 3; }
+  .review [data-field="time"], .review .name-in, .review select { min-width: 0; }
+  .review input, .review select { border-color: var(--line); background: #fff; }
+  .review tr.rk-5 td:first-child, .review tr.rk-4 td:first-child { box-shadow: none; }
+  .review tr.rk-5 { box-shadow: inset 3px 0 0 #cc9921; }
+  .review tr.rk-4 { box-shadow: inset 3px 0 0 #9e76d6; }
+  .uid-field { flex-wrap: wrap; gap: 6px; }
+  .uid-field input { max-width: none; }
+}
+
+.manage-section { padding: 14px 0; border-top: 1px solid var(--line); }
+.manage-section:first-child { border-top: 0; padding-top: 4px; }
+.manage-section h3 { margin: 0 0 8px; font-size: 1rem; }
+.manage-section p { margin: 0 0 10px; color: var(--ink-soft); font-size: .88rem; }
+.manage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.manage-grid div { background: var(--card); border-radius: 10px; padding: 8px; text-align: center; font-size: .82rem; color: var(--ink-soft); }
+.manage-grid strong { display: block; color: var(--ink); font-size: 1.05rem; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.share-preview { background: var(--card); border-radius: 14px; padding: 10px; max-height: 60vh; overflow: auto; }
+.share-preview img { display: block; width: 100%; border-radius: 8px; }
+
+.note { margin: 0; padding: 0 6px; color: rgba(246,234,212,.6); font-size: .82rem; text-align: center; }
+.file-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; cursor: pointer; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.manual { margin-top: 14px; }
+.manual summary { cursor: pointer; color: var(--ink-soft); font-size: .9rem; }
+.manual textarea { margin: 8px 0; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
+.row-left .year { display: block; font-size: .72rem; line-height: 1.1; }
+.chip.is-up { background: linear-gradient(150deg, #c08be6, #8a4fc8); box-shadow: inset 0 0 0 1px rgba(255,220,140,.7); }
+.avatar.is-motive::before { content: "◆"; position: absolute; right: 4px; bottom: 1px; font-size: .65rem; opacity: .85; }
+.bar.green { background-color: #4f9a62; }
+.bar.yellow { background-color: #c9963a; }
+.bar.red { background-color: #b9463b; }
+.code-box code { white-space: pre-wrap; }
+
+.toast { position: fixed; left: 50%; bottom: 30px; transform: translate(-50%, 20px); background: rgba(20,24,40,.92); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: .92rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: calc(100vw - 40px); text-align: center; }
+.toast.is-show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 560px) {
+  .app { padding: 0 12px 120px; }
+  .avatar-lg { width: 60px; height: 60px; font-size: 1.6rem; }
+  .rating-stamp { width: 76px; height: 76px; font-size: .7rem; right: 10px; }
+  .rating-title { font-size: 1.1rem; }
+  .pool-stats { grid-template-columns: repeat(2, 1fr); }
+  .sum-card { min-width: 132px; }
+  .sum-total { font-size: 1.7rem; }
+  .fab-btn { width: 58px; height: 58px; }
+  .statline > div { padding: 8px 6px; font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ===== Silver Palace art direction (loading art from C_MapLoadingWidget / Loading 资源) ===== */
+:root {
+  --sp-night: #0d1220;
+  --sp-ink: #e9edf5;
+  --sp-mute: #a9b3c6;
+  --sp-gold: #d9b26a;
+  --sp-gold-2: #f1d79b;
+  --sp-glass: rgba(18, 25, 42, .72);
+  --sp-line: rgba(217, 178, 106, .32);
+}
+html { background: var(--sp-night); }
+body {
+  color: var(--sp-ink);
+  background: transparent;
+}
+.fab[hidden] { display: none; }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -2;
+  background: url("assets/art/hero.webp") center top / cover no-repeat;
+  transform: scale(1.04);
+}
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(10,14,26,.15) 0%, rgba(10,14,26,.55) 30%, rgba(10,14,26,.9) 62%, #0b101c 100%),
+    radial-gradient(1200px 500px at 50% 0%, rgba(241,215,155,.18), transparent 70%);
+}
+.app { max-width: 880px; }
+.hero { min-height: 260px; padding-bottom: 6px; }
+.brand { font-family: "Noto Serif SC", "Source Han Serif SC", serif; letter-spacing: .12em; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.brand-mark { border-radius: 50%; background: rgba(13,18,32,.6); border-color: var(--sp-gold); color: var(--sp-gold-2); }
+.ghost-btn { background: rgba(13,18,32,.55); border-color: rgba(217,178,106,.6); color: var(--sp-gold-2); backdrop-filter: blur(6px); }
+.ghost-btn:hover { background: rgba(217,178,106,.2); }
+.profile { margin-top: 70px; }
+.avatar-lg { border-radius: 50%; color: #1a1408; background: radial-gradient(circle at 35% 30%, #fbe7b5, #c79a4b 70%); border: 2px solid rgba(255,240,205,.9); box-shadow: 0 0 0 5px rgba(217,178,106,.18), 0 10px 26px rgba(0,0,0,.5); }
+.profile-name { text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+.statline { background: var(--sp-glass); border-color: var(--sp-line); backdrop-filter: blur(10px); border-radius: 14px; }
+.statline strong { color: var(--sp-gold-2); }
+
+.panel { background: var(--sp-glass); color: var(--sp-ink); border: 1px solid var(--sp-line); backdrop-filter: blur(14px); box-shadow: 0 20px 50px rgba(0,0,0,.45); position: relative; }
+.panel::before { content: ""; position: absolute; inset: 6px; border: 1px solid rgba(217,178,106,.14); border-radius: calc(var(--radius) - 5px); pointer-events: none; }
+
+.rating { background: var(--sp-glass); }
+.rating-ribbon { background: linear-gradient(90deg, #2c4a6e, #4d77a3); }
+.rating-ribbon.is-gold { background: linear-gradient(90deg, #8a6424, #d1a650); }
+.rating-ribbon.is-red { background: linear-gradient(90deg, #7e2730, #b9474f); }
+.rating-stamp { color: rgba(241,215,155,.6); border-color: rgba(241,215,155,.38); }
+.rating-desc { margin: 10px 130px 0 18px; color: var(--sp-mute); font-size: .92rem; }
+.rating-desc b { color: var(--sp-gold-2); font-weight: 600; margin-right: 8px; }
+.rating-comment { margin: 6px 130px 0 18px; color: var(--sp-ink); font-size: .95rem; line-height: 1.6; }
+.rating-title { font-size: 1.15rem; }
+.career-title { font-size: 1rem !important; line-height: 1.35; }
+@media (max-width: 560px) { .rating-desc, .rating-comment { margin-right: 18px; font-size: .86rem; } .rating-stamp { display: none; } }
+.sum-card { position: relative; overflow: hidden; color: #fff; background: #1a2236 center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); min-height: 168px; z-index: 0; }
+.sum-card::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10,14,26,.2), rgba(10,14,26,.86) 72%); }
+.sum-card.is-active { box-shadow: inset 0 0 0 2px var(--sp-gold), 0 0 22px rgba(217,178,106,.35); }
+.sum-card h3 { color: var(--sp-gold-2); text-shadow: 0 1px 6px rgba(0,0,0,.8); letter-spacing: .08em; }
+.sum-total { text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+.sum-foot { border-top-color: rgba(255,255,255,.18); }
+.sum-foot span { color: rgba(233,237,245,.7); }
+.art-lc { background-image: url("assets/art/pool-lc.webp"); }
+.art-lm { background-image: url("assets/art/pool-lm.webp"); }
+.art-sc { background-image: url("assets/art/pool-sc.webp"); }
+.art-sm { background-image: url("assets/art/pool-sm.webp"); }
+.art-nb { background-image: url("assets/art/pool-nb.webp"); }
+
+.pool { background: var(--sp-glass); padding-top: 0; }
+.pool-banner { height: 150px; background-size: cover; background-position: center 40%; position: relative; display: flex; align-items: flex-end; padding: 16px 20px; }
+.pool-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,14,26,0) 30%, rgba(14,20,34,.95)); }
+.pool-banner div { position: relative; z-index: 1; }
+.pool-banner small { display: block; font-size: .78rem; letter-spacing: .2em; color: var(--sp-gold-2); }
+.pool-banner strong { font-size: 1.55rem; letter-spacing: .1em; text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+.tab { color: var(--sp-mute); }
+.tab.is-active { color: #fff; }
+.tab.is-active::after { background: linear-gradient(90deg, transparent, var(--sp-gold), transparent); }
+.four-toggle { color: var(--sp-mute); }
+.switch { background: #39435a; }
+.switch[aria-checked="true"] { background: var(--sp-gold); }
+.pool-stats div { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.07); }
+.pool-stats span, .row-left, .empty-pool { color: var(--sp-mute); }
+.row { border-bottom-color: rgba(255,255,255,.08); }
+.row-name { color: var(--sp-ink); }
+.avatar { border-radius: 50%; box-shadow: 0 0 0 2px rgba(217,178,106,.7); }
+.avatar.is-unknown { background: radial-gradient(circle, #36415a, #1c2336); color: var(--sp-gold-2); }
+.bar { border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.bar.green { background-color: #3f8f6a; }
+.bar.yellow { background-color: #b88c3a; }
+.bar.red { background-color: #a63f48; }
+.tag { background: rgba(166,63,72,.18); color: #ff9aa0; border-color: #c7535c; }
+.more-btn { background: rgba(255,255,255,.05); border-color: var(--sp-line); color: var(--sp-gold-2); }
+
+.welcome { padding: 34px 26px; }
+.welcome .eyebrow { margin: 0 0 8px; font-size: .78rem; letter-spacing: .28em; color: var(--sp-gold); }
+.welcome h1 { font-size: 2rem; letter-spacing: .06em; font-family: "Noto Serif SC", "Source Han Serif SC", serif; }
+.welcome p { color: var(--sp-mute); }
+.welcome-card { background: rgba(255,255,255,.05); color: var(--sp-ink); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.welcome-card span { color: var(--sp-mute); }
+.welcome-card.is-primary { color: #fff; background: linear-gradient(180deg, rgba(10,14,26,.15), rgba(10,14,26,.85)), url("assets/art/pool-lc.webp") center / cover; box-shadow: inset 0 0 0 1px var(--sp-gold); min-height: 110px; display: flex; flex-direction: column; justify-content: flex-end; }
+.welcome-card.is-primary span { color: rgba(255,255,255,.85); }
+.feature-list { color: var(--sp-mute); }
+.feature-list li::before { color: var(--sp-gold); }
+.demo-banner { background: rgba(217,178,106,.14); color: var(--sp-gold-2); border: 1px solid var(--sp-line); }
+.demo-banner button { background: var(--sp-gold); color: #1a1408; }
+.note, .foot { color: rgba(201,210,226,.6); }
+.fab-btn { background: rgba(13,18,32,.85); border-color: var(--sp-gold); color: var(--sp-gold-2); backdrop-filter: blur(8px); }
+.fab-btn:hover { background: #1c2740; }
+
+/* dialogs keep a light paper look for readability, with a scene header */
+dialog.sheet { background: #f6f3ec; }
+.sheet-head { background: #f6f3ec; }
+.import-sheet .sheet-head { margin: 0 -20px; padding: 18px 20px 14px; color: #fff; background: linear-gradient(180deg, rgba(10,14,26,.25), rgba(10,14,26,.85)), url("assets/art/pool-sm.webp") center / cover; }
+.import-sheet .sheet-head .icon-btn { background: rgba(255,255,255,.18); color: #fff; }
+.import-sheet .seg { margin-top: 14px; }
+dialog.sheet::backdrop { background: rgba(6,9,18,.7); }
+@media (max-width: 560px) {
+  .hero { min-height: 200px; }
+  .profile { margin-top: 40px; }
+  .pool-banner { height: 118px; }
+  .sum-card { min-height: 150px; }
+  .import-sheet .sheet-head { margin: 0 -14px; padding: 16px 14px 12px; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hero">
+    <div class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><span>破幕分析</span></div>
+      <div class="top-actions">
+        <button class="ghost-btn" type="button" data-action="open-import">导入记录</button>
+        <button class="ghost-btn" type="button" data-action="open-manage">数据管理</button>
+      </div>
+    </div>
+    <div id="profile"></div>
+  </header>
+  <main id="main"></main>
+  <footer class="foot">记录只保存在当前浏览器，不会上传到本站。本工具为非官方工具，统计规则以游戏内说明为准。</footer>
+</div>
+
+<div class="fab" id="fab" hidden>
+  <button type="button" class="fab-btn" data-action="open-import" aria-label="更新记录">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>更新</span>
+  </button>
+  <button type="button" class="fab-btn" data-action="share" aria-label="生成分享图">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>分享</span>
+  </button>
+</div>
+
+<dialog id="importDialog" class="sheet import-sheet">
+  <form method="dialog" class="sheet-head">
+    <h2>导入破幕记录</h2>
+    <button class="icon-btn" value="close" aria-label="关闭">×</button>
+  </form>
+  <div class="seg" role="tablist">
+    <button type="button" class="seg-btn is-active" role="tab" data-action="import-tab" data-tab="video" aria-selected="true">录屏识别</button>
+    <button type="button" class="seg-btn" role="tab" data-action="import-tab" data-tab="shot" aria-selected="false">截图识别</button>
+    <button type="button" class="seg-btn" role="tab" data-action="import-tab" data-tab="file" aria-selected="false">备份文件</button>
+  </div>
+
+  <section id="tabVideo">
+    <p class="lead">在游戏「破幕记录」里切换到对应卡池，从第 1 页开始录屏，一页页点「下一页」翻到最后。每个卡池录一段，放进对应的格子里。</p>
+    <div class="vid-grid">
+      <label class="vid-slot" data-pool="lc"><input type="file" accept="video/*" class="vid-input" data-pool="lc"><strong>限时剧目</strong><span>选择视频</span></label>
+      <label class="vid-slot" data-pool="lm"><input type="file" accept="video/*" class="vid-input" data-pool="lm"><strong>限时独白</strong><span>选择视频</span></label>
+      <label class="vid-slot" data-pool="sc"><input type="file" accept="video/*" class="vid-input" data-pool="sc"><strong>固定剧目</strong><span>选择视频</span></label>
+      <label class="vid-slot" data-pool="sm"><input type="file" accept="video/*" class="vid-input" data-pool="sm"><strong>固定独白</strong><span>选择视频</span></label>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" class="primary-btn" data-action="video-start" id="videoStart" disabled>开始识别</button>
+    </div>
+    <div class="progress" id="videoProgress" hidden><div class="progress-bar"><span></span></div><p></p></div>
+    <p class="hint">视频只在你的浏览器里读取，不会上传。识别完会进入确认表，可以修改后再导入。</p>
+  </section>
+
+  <section id="tabShot" hidden>
+    <div id="shotPick">
+      <ol class="steps">
+        <li>游戏里进入「破幕」，点左下角<strong>破幕记录</strong>。</li>
+        <li>截下整个表格（含灰色表头），可用 <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>。每滚动或翻一页就截一张，前后有重叠也没关系。</li>
+        <li>把截图拖到下面、按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴，或点击选择图片，然后开始识别。</li>
+      </ol>
+      <label class="drop" id="shotDrop">
+        <input type="file" id="shotInput" accept="image/*" multiple>
+        <strong>拖入截图，或点击选择</strong>
+        <span>支持一次放多张 · 也可以直接 Ctrl+V 粘贴</span>
+      </label>
+      <div class="shot-list" id="shotList"></div>
+      <div class="sheet-actions">
+        <button type="button" class="primary-btn" data-action="ocr-start" id="ocrStart" disabled>开始识别</button>
+        <button type="button" class="text-btn" data-action="shot-clear" id="shotClear" hidden>清空截图</button>
+      </div>
+      <div class="progress" id="ocrProgress" hidden>
+        <div class="progress-bar"><span></span></div>
+        <p></p>
+      </div>
+      <p class="hint">识别全部在你的浏览器里完成，截图不会上传。首次识别需要加载约 9MB 的识别组件，之后会快很多。</p>
+    </div>
+
+    <div id="shotReview" hidden>
+      <p class="lead" id="reviewLead"></p>
+      <div class="review-wrap">
+        <table class="review">
+          <thead><tr><th>破幕时间</th><th>名称</th><th>星级</th><th>破幕类型</th><th>类型</th><th><span class="sr-only">删除</span></th></tr></thead>
+          <tbody id="reviewBody"></tbody>
+        </table>
+      </div>
+      <datalist id="nameList"></datalist>
+      <label class="uid-field"><span>角色 ID（UID）</span><input type="text" id="reviewUid" inputmode="numeric" placeholder="例如 1000116153" autocomplete="off"></label>
+      <div class="sheet-actions">
+        <button type="button" class="primary-btn" data-action="review-import" id="reviewImport">确认导入</button>
+        <button type="button" class="secondary-btn" data-action="review-add">添加一行</button>
+        <button type="button" class="text-btn" data-action="review-back">返回继续加截图</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tabFile" hidden>
+    <p class="lead">导入本工具导出的备份文件，或官方记录格式的 JSON（包含 list 数组）。</p>
+    <div class="sheet-actions">
+      <label class="secondary-btn file-btn">选择 JSON 文件<input type="file" id="fileInput" accept=".json,application/json"></label>
+      <button type="button" class="secondary-btn" data-action="paste-import">从剪贴板粘贴</button>
+    </div>
+    <details class="manual">
+      <summary>手动粘贴 JSON 内容</summary>
+      <textarea id="manualText" rows="4" placeholder="把 JSON 内容粘贴到这里" spellcheck="false"></textarea>
+      <button type="button" class="secondary-btn" data-action="manual-import">导入这段内容</button>
+    </details>
+  </section>
+  <p class="form-msg" id="importMsg" role="status"></p>
+</dialog>
+
+<dialog id="avatarDialog" class="sheet">
+  <form method="dialog" class="sheet-head">
+    <h2>选择头像</h2>
+    <button class="icon-btn" value="close" aria-label="关闭">×</button>
+  </form>
+  <div id="avatarBody"></div>
+</dialog>
+
+<dialog id="manageDialog" class="sheet">
+  <form method="dialog" class="sheet-head">
+    <h2>数据管理</h2>
+    <button class="icon-btn" value="close" aria-label="关闭">×</button>
+  </form>
+  <div id="manageBody"></div>
+</dialog>
+
+<dialog id="shareDialog" class="sheet share-sheet">
+  <form method="dialog" class="sheet-head">
+    <h2>分享图</h2>
+    <button class="icon-btn" value="close" aria-label="关闭">×</button>
+  </form>
+  <div class="share-preview"><img id="shareImg" alt="破幕分析分享图"></div>
+  <p id="shareHint" class="share-hint" hidden></p>
+  <div class="sheet-actions">
+    <button type="button" class="primary-btn" data-action="download-share">保存图片</button>
+    <button type="button" class="secondary-btn feishu-btn" data-action="feishu-share">分享到飞书</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+// Screenshot recognition for the official "破幕记录" page. Runs fully in the browser.
+const SPOCR = (() => {
+  "use strict";
+
+  const NAMES = [["法索",4,"角色"],["阿芙",4,"角色"],["劳伦",4,"角色"],["尔阁",4,"角色"],["格林",4,"角色"],["边沁",4,"角色"],["咯噔队长",4,"角色"],["古科",4,"角色"],["库拉蒂",5,"角色"],["雷可司",5,"角色"],["红蔷薇",5,"角色"],["馨西亚二世",5,"角色"],["绊生",5,"角色"],["考狄莱",4,"角色"],["梭闪",4,"角色"],["菲斯",4,"角色"],["摩戈",5,"角色"],["汀思黎",5,"角色"],["蓝舌",4,"角色"],["硬币之谜",3,"动机"],["醇厚之谜",3,"动机"],["异类之谜",3,"动机"],["狂速之谜",3,"动机"],["守护之谜",3,"动机"],["婉歌之谜",3,"动机"],["铅弹之谜",3,"动机"],["刃风之谜",3,"动机"],["糊涂之谜",3,"动机"],["馥郁之谜",3,"动机"],["求知欲之谜",4,"动机"],["洞若观火之谜",4,"动机"],["心跳率之谜",4,"动机"],["形式主义之谜",4,"动机"],["办公室之谜",4,"动机"],["繁盛辉光之谜",4,"动机"],["青春期之谜",4,"动机"],["象牙塔之谜",4,"动机"],["小大人之谜",4,"动机"],["假真心之谜",4,"动机"],["闪光灯之谜",4,"动机"],["镜中你我之谜",5,"动机"],["秩序与罚之谜",5,"动机"],["骑士精神之谜",5,"动机"],["灰姑娘之谜",5,"动机"],["石中流火之谜",5,"动机"],["小红帽之谜",5,"动机"],["小美人鱼之谜",5,"动机"],["生无回之谜",5,"动机"],["血洗礼之谜",5,"动机"],["爱与死之谜",5,"动机"],["午间梦之谜",5,"动机"],["睡美人之谜",5,"动机"],["茶涩味之谜",4,"动机"],["白银失窃之谜",4,"动机"],["野家族之谜",4,"动机"],["细针脚之谜",4,"动机"],["螯肢之谜",3,"动机"],["庆典冷饮之谜",4,"动机"],["机械造物之谜",4,"动机"],["尖啸之谜",3,"动机"],["死体苏生之谜",4,"动机"],["白雪公主之谜",5,"动机"],["小飞侠之谜",5,"动机"],["隐秘齿轮之谜",5,"动机"],["生死相依之谜",4,"动机"],["死者降灵之谜",4,"动机"],["小聪明之谜",4,"动机"],["无声雨之谜",4,"动机"],["空铠甲之谜",4,"动机"],["始圣母之谜",4,"动机"],["旧日圣人之谜",4,"动机"],["通灵降神之谜",4,"动机"],["异鳞漂泊之谜",4,"动机"],["新生庆典之谜",4,"动机"],["不朽皮囊之谜",4,"动机"],["地下棺椁之谜",4,"动机"],["围猎者之谜",4,"动机"],["堇花凋零之谜",4,"动机"],["雏鸟破壳之谜",4,"动机"],["无魂者之谜",4,"动机"],["狩猎眼之谜",4,"动机"],["重金之谜",3,"动机"],["炮声之谜",3,"动机"],["秘教之谜",3,"动机"],["断尾之谜",3,"动机"],["功勋之谜",3,"动机"],["宝匣之谜",3,"动机"],["焚尽灰姑娘之谜",4,"动机"],["永恒号之谜",4,"动机"],["思维宫殿之谜",4,"动机"],["塔间振翅之谜",4,"动机"],["劳作群蜂之谜",4,"动机"],["昔日身影之谜",4,"动机"],["王座侧影之谜",5,"动机"],["睡前故事之谜",5,"动机"],["多芒",5,"角色"],["失踪恋人之谜",4,"动机"],["灰姑娘",5,"角色"],["厄什栗",5,"角色"],["厄什栗·灰姑娘",5,"角色"],["卡芯莎",5,"角色"],["菲莉亚娜",0,"角色"]]; // [[name, rarity, type]] generated from game tables
+  const POOL_NAMES = ["限时剧目", "限时独白", "固定剧目", "固定独白", "首演剧目"];
+  const TYPE_NAMES = ["角色", "动机"];
+  const COLS = [0, 0.62, 1.62, 2.62, 3.62]; // grid-template-columns: .62fr 1fr 1fr 1fr
+  const CDN = "https://cdn.jsdelivr.net/npm/";
+  let workerPromise = null;
+  let progressHandler = null;
+
+  const abs = (path) => new URL(path, document.baseURI).href;
+  const pad = (n) => String(n).padStart(2, "0");
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("load failed: " + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function createWorker(local) {
+    if (!window.Tesseract) await loadScript(local ? abs("vendor/tesseract/tesseract.min.js") : CDN + "tesseract.js@5.1.1/dist/tesseract.min.js");
+    const options = local
+      ? { workerPath: abs("vendor/tesseract/worker.min.js"), corePath: abs("vendor/tesseract/core"), langPath: abs("vendor/tesseract/lang") }
+      : { workerPath: CDN + "tesseract.js@5.1.1/dist/worker.min.js", corePath: CDN + "tesseract.js-core@5.1.1", langPath: CDN + "@tesseract.js-data/chi_sim/4.0.0_best_int" };
+    options.logger = (m) => progressHandler && progressHandler(m);
+    return window.Tesseract.createWorker("chi_sim", 1, options);
+  }
+
+  function getWorker() {
+    if (!workerPromise) {
+      workerPromise = createWorker(true)
+        .catch(() => createWorker(false))
+        .catch((error) => {
+          workerPromise = null;
+          throw new Error("识别引擎加载失败，请检查网络后重试（" + (error && error.message ? error.message : error) + "）");
+        });
+    }
+    return workerPromise;
+  }
+
+  // ---------- image ----------
+  async function readImage(file) {
+    let source;
+    try {
+      source = await createImageBitmap(file);
+    } catch {
+      source = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("无法读取这张图片"));
+        img.src = URL.createObjectURL(file);
+      });
+    }
+    const sw = source.width || source.naturalWidth;
+    const sh = source.height || source.naturalHeight;
+    const scale = Math.min(1, 3400 / Math.max(sw, sh, 1));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(source, 0, 0, w, h);
+    if (source.close) source.close();
+    return { w, h, data: ctx.getImageData(0, 0, w, h).data };
+  }
+
+  function findLayout(img) {
+    const { w, h, data } = img;
+    const at = (x, y) => (y * w + x) * 4;
+    const isHead = (i) => Math.abs(data[i] - 110) <= 20 && Math.abs(data[i + 1] - 109) <= 20 && Math.abs(data[i + 2] - 109) <= 20;
+    // Row borders are #a4a2a4 on #dad9d7; after scaling/JPEG they blur into anything noticeably darker but neutral.
+    const isLine = (i) => {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      return r <= 206 && r >= 120 && g >= 118 && Math.max(r, g, b) - Math.min(r, g, b) <= 18;
+    };
+    const frac = (y, x0, x1, test) => {
+      let hit = 0, all = 0;
+      for (let x = x0; x < x1; x += 2) {
+        all++;
+        if (test(at(x, y))) hit++;
+      }
+      return all ? hit / all : 0;
+    };
+
+    let head = null;
+    const minRun = Math.max(120, w * 0.28);
+    for (let y = 0; y < h && !head; y++) {
+      let best = 0, bestStart = 0, run = 0, start = 0;
+      for (let x = 0; x < w; x++) {
+        if (isHead(at(x, y))) {
+          if (!run) start = x;
+          run++;
+          if (run > best) {
+            best = run;
+            bestStart = start;
+          }
+        } else run = 0;
+      }
+      if (best < minRun) continue;
+      const x0 = bestStart, x1 = bestStart + best;
+      let y1 = y;
+      while (y1 < h && frac(y1, x0, x1, isHead) >= 0.5) y1++;
+      if (y1 - y >= 10 && y1 - y <= h * 0.3) head = { x0, x1, y0: y, y1, hh: y1 - y };
+      else y = y1;
+    }
+    if (!head) return null;
+
+    const lines = [];
+    let inLine = false;
+    for (let y = head.y1; y < h; y++) {
+      if (frac(y, head.x0 + 2, head.x1 - 2, isLine) >= 0.55) {
+        if (inLine) lines[lines.length - 1][1] = y;
+        else lines.push([y, y]);
+        inLine = true;
+      } else inLine = false;
+    }
+
+    const rows = [];
+    let prevEnd = head.y1 - 1;
+    for (const [top, bottom] of lines) {
+      const height = top - (prevEnd + 1);
+      if (height > head.hh * 6.5) break; // left the table
+      if (height >= head.hh * 0.75) {
+        // a missed border merges rows; rows are about as tall as the header
+        const count = Math.max(1, Math.round(height / (head.hh + 1)));
+        for (let k = 0; k < count; k++) rows.push({ y0: Math.round(prevEnd + 1 + (height * k) / count), y1: Math.round(prevEnd + 1 + (height * (k + 1)) / count) });
+      }
+      prevEnd = bottom;
+    }
+
+    const width = head.x1 - head.x0;
+    const cols = [];
+    for (let c = 0; c < 4; c++) cols.push({ x0: Math.round(head.x0 + (width * COLS[c]) / 3.62), x1: Math.round(head.x0 + (width * COLS[c + 1]) / 3.62) });
+    return { head, rows, cols };
+  }
+
+  // UP marker (arrow.png): saturated gold double-chevron, drawn to the right of the name text.
+  const isGold = (r, g, b) => r >= 150 && g >= 105 && b <= 90 && r - b >= 90;
+  const isInk = (r, g, b) => Math.max(Math.abs(r - 218), Math.abs(g - 217), Math.abs(b - 215)) >= 55;
+
+  // Rarity comes from the name text colour; UP from a separate gold glyph cluster after the text.
+  function nameColor(img, rect, hh) {
+    const { w, data } = img;
+    const W = rect.x1 - rect.x0;
+    const colInk = new Uint16Array(W);
+    const colGold = new Uint16Array(W);
+    for (let y = rect.y0; y < rect.y1; y++) {
+      for (let x = rect.x0; x < rect.x1; x++) {
+        const i = (y * w + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (!isInk(r, g, b)) continue;
+        colInk[x - rect.x0]++;
+        if (isGold(r, g, b)) colGold[x - rect.x0]++;
+      }
+    }
+    // split ink columns into clusters separated by gaps (the UP chevron sits ~0.1 of a row height after the text)
+    const gapMax = Math.max(2, Math.round(hh * 0.12));
+    const clusters = [];
+    let cur = null, gap = 0;
+    for (let x = 0; x < W; x++) {
+      if (colInk[x]) {
+        if (!cur || gap > gapMax) clusters.push((cur = { x0: x, x1: x, ink: 0, gold: 0 }));
+        cur.x1 = x;
+        cur.ink += colInk[x];
+        cur.gold += colGold[x];
+        gap = 0;
+      } else gap++;
+    }
+    let up = false, cutX = null;
+    const text = clusters.filter((c) => c.ink > hh * 0.3);
+    if (text.length >= 2) {
+      const last = text[text.length - 1];
+      const width = last.x1 - last.x0;
+      if (width <= hh * 0.6 && last.gold >= last.ink * 0.35) {
+        up = true;
+        cutX = rect.x0 + last.x0 - 2;
+        text.pop();
+      }
+    }
+    let sr = 0, sg = 0, sb = 0, ink = 0;
+    const tx0 = text.length ? rect.x0 + text[0].x0 : rect.x0, tx1 = text.length ? rect.x0 + text[text.length - 1].x1 + 1 : rect.x1;
+    for (let y = rect.y0; y < rect.y1; y++) {
+      for (let x = tx0; x < tx1; x++) {
+        const i = (y * w + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        if (Math.max(Math.abs(r - 218), Math.abs(g - 217), Math.abs(b - 215)) < 70) continue;
+        sr += r; sg += g; sb += b; ink++;
+      }
+    }
+    let rank = 3;
+    if (ink) {
+      const r = sr / ink, g = sg / ink, b = sb / ink;
+      nameColor.last = [Math.round(r), Math.round(g), Math.round(b), ink];
+      if (b - g >= 22 && r - g >= 4) rank = 4; // purple #9e76d6
+      else if (r - b >= 55 && g - b >= 30) rank = 5; // yellow #cc9921
+    }
+    return { rank, up: up && rank > 3, cutX };
+  }
+
+  function cellCanvas(img, rect, hh, cutX) {
+    const { w, data } = img;
+    const cw = Math.max(1, rect.x1 - rect.x0);
+    const ch = Math.max(1, rect.y1 - rect.y0);
+    const temp = document.createElement("canvas");
+    temp.width = cw;
+    temp.height = ch;
+    const tctx = temp.getContext("2d");
+    const out = tctx.createImageData(cw, ch);
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        const i = ((rect.y0 + y) * w + rect.x0 + x) * 4;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        let v;
+        if (cutX != null && rect.x0 + x >= cutX) v = 255;
+        else {
+          const d = Math.max(Math.abs(r - 218), Math.abs(g - 217), Math.abs(b - 215));
+          v = 255 - Math.max(0, Math.min(255, (d - 30) * 2.6));
+        }
+        const o = (y * cw + x) * 4;
+        out.data[o] = out.data[o + 1] = out.data[o + 2] = v;
+        out.data[o + 3] = 255;
+      }
+    }
+    tctx.putImageData(out, 0, 0);
+    const scale = Math.max(1, Math.min(4, 54 / (0.44 * hh)));
+    const margin = 16;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(cw * scale) + margin * 2;
+    canvas.height = Math.round(ch * scale) + margin * 2;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(temp, margin, margin, Math.round(cw * scale), Math.round(ch * scale));
+    return canvas;
+  }
+
+  // ---------- text matching ----------
+  function clean(text) {
+    return String(text || "").replace(/[\s\u3000]/g, "").replace(/[.・•]/g, "·").replace(/[^\u3400-\u9fff·]/g, "");
+  }
+  function lev(a, b) {
+    a = [...a];
+    b = [...b];
+    const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = row[0];
+      row[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const tmp = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = tmp;
+      }
+    }
+    return row[b.length];
+  }
+  function sim(a, b) {
+    const n = Math.max([...a].length, [...b].length);
+    return n ? 1 - lev(a, b) / n : 0;
+  }
+  function bestOf(raw, list) {
+    const text = clean(raw);
+    let best = list[0], score = -1;
+    for (const item of list) {
+      const s = sim(text, item);
+      if (s > score) {
+        score = s;
+        best = item;
+      }
+    }
+    return { value: best, ok: score >= 0.5, raw: text };
+  }
+  // 固定卡池 only drops standard 5★ (c_gachatable 1001 / 1002).
+  const STANDARD_FIVE = ["馨西亚二世", "库拉蒂", "雷可司", "汀思黎", "摩戈", "午间梦之谜", "秩序与罚之谜", "骑士精神之谜", "隐秘齿轮之谜", "爱与死之谜"];
+  function matchName(raw, rank, pool) {
+    const text = clean(raw);
+    if (!text) return { value: "", type: "", ok: false };
+    // 4★/5★ have few candidates of that rarity: always snap to the closest same-rarity name.
+    if (rank >= 4) {
+      let best = null, score = -1;
+      // 固定 pools only contain standard 5★; limited pools: prefer the limited ones unless the text clearly says otherwise.
+      const standardOnly = rank === 5 && /固定/.test(pool || "");
+      const limitedPool = rank === 5 && /限时/.test(pool || "");
+      // Glyphs that OCR commonly substitutes in these names (姑->站/关).
+      const alias = text.replace(/[站关]/g, "姑");
+      for (const entry of NAMES) {
+        if (entry[1] !== rank && !(entry[1] === 0 && rank === 5)) continue;
+        if (standardOnly && !STANDARD_FIVE.includes(entry[0])) continue;
+        // shared characters weigh more than edit distance for these short names
+        const chars = [...entry[0]];
+        const shared = chars.filter((ch) => alias.includes(ch)).length / chars.length;
+        let s = Math.max(sim(text, entry[0]), sim(alias, entry[0])) * 0.6 + shared * 0.6;
+        if (limitedPool && STANDARD_FIVE.includes(entry[0]) && sim(text, entry[0]) < 0.6) s -= 0.3;
+        if (s > score) {
+          score = s;
+          best = entry;
+        }
+      }
+      if (best) return { value: best[0], type: best[2], ok: score >= 0.6 };
+    }
+    let best = null, score = 0;
+    for (const pass of [true, false]) {
+      for (const entry of NAMES) {
+        if (pass && entry[1] && entry[1] !== rank) continue;
+        const s = sim(text, entry[0]);
+        if (s > score) {
+          score = s;
+          best = entry;
+        }
+      }
+      if (score >= 0.6) break;
+    }
+    if (best && score >= 0.5) return { value: best[0], type: best[2], ok: score >= 0.75 };
+    return { value: text, type: "", ok: false };
+  }
+  function parseDate(raw) {
+    const text = String(raw || "").replace(/[Oo]/g, "0").replace(/[lI|]/g, "1");
+    const digits = text.replace(/\D/g, "");
+    let parts = null;
+    if (digits.length === 14) parts = [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8), digits.slice(8, 10), digits.slice(10, 12), digits.slice(12, 14)];
+    else {
+      const m = text.match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+(\d{1,2})\D+(\d{1,2})\D+(\d{1,2})/);
+      if (m) parts = m.slice(1);
+    }
+    if (!parts) return { value: text.replace(/\s+/g, " ").trim(), ok: false };
+    const [Y, M, D, hh, mm, ss] = parts.map(Number);
+    const ok = Y >= 2024 && Y <= 2100 && M >= 1 && M <= 12 && D >= 1 && D <= 31 && hh <= 23 && mm <= 59 && ss <= 59;
+    return { value: Y + "-" + pad(M) + "-" + pad(D) + " " + pad(hh) + ":" + pad(mm) + ":" + pad(ss), ok };
+  }
+
+  // ---------- recognition ----------
+  const inset = (c, row) => ({ x0: c.x0 + 3, x1: c.x1 - 3, y0: row.y0 + 2, y1: row.y1 - 1 });
+
+  // Reads every row of one table image. When `pool` is given (video slot), the pool column is trusted to it.
+  async function readRows(img, layout, worker, opts = {}) {
+    const { head, rows, cols } = layout;
+    const read = async (canvas) => (await worker.recognize(canvas)).data.text || "";
+    const result = [];
+    await worker.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "" });
+    for (let i = 0; i < rows.length; i++) {
+      if (opts.onRow) opts.onRow(i + 1, rows.length);
+      const row = rows[i];
+      const nameRect = inset(cols[1], row);
+      const color = nameColor(img, nameRect, head.hh);
+      const rawName = await read(cellCanvas(img, nameRect, head.hh, color.cutX));
+      const name = matchName(rawName, color.rank, opts.pool);
+      if (opts.trace) opts.trace(JSON.stringify({ raw: rawName.trim(), rgb: nameColor.last, rank: color.rank, name: name.value }));
+      let type = name.type;
+      if (!type) type = color.rank === 3 ? "动机" : bestOf(await read(cellCanvas(img, inset(cols[0], row), head.hh)), TYPE_NAMES).value;
+      let pool;
+      if (opts.pool && !opts.checkPool) pool = { value: opts.pool, ok: true };
+      else pool = bestOf(await read(cellCanvas(img, inset(cols[2], row), head.hh)), POOL_NAMES);
+      result.push({ type, name: name.value, rank: color.rank, up: color.up, pool: pool.value, time: "", warn: { name: !name.ok, pool: !pool.ok, time: false } });
+    }
+    await worker.setParameters({ tessedit_char_whitelist: "0123456789-: " });
+    for (let i = 0; i < rows.length; i++) {
+      const date = parseDate(await read(cellCanvas(img, inset(cols[3], rows[i]), head.hh)));
+      result[i].time = date.value;
+      result[i].warn.time = !date.ok;
+    }
+    await worker.setParameters({ tessedit_char_whitelist: "" });
+    return result;
+  }
+
+  async function recognize(file, onRow) {
+    const img = await readImage(file);
+    const layout = findLayout(img);
+    if (!layout) throw new Error("没找到破幕记录表格，请截取包含灰色表头（类型/名称/破幕类型/破幕时间）的完整表格");
+    if (!layout.rows.length) throw new Error("表格里没有完整的记录行");
+    return readRows(img, layout, await getWorker(), { onRow });
+  }
+
+  // ---------- video ----------
+  function loadVideo(file) {
+    return new Promise((resolve, reject) => {
+      const v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "auto";
+      v.onloadeddata = () => resolve(v);
+      v.onerror = () => reject(new Error("无法读取这个视频，请使用 MP4（H.264）或 WebM 格式"));
+      v.src = URL.createObjectURL(file);
+    });
+  }
+  function seek(v, t) {
+    return new Promise((resolve) => {
+      let timer = 0;
+      const done = () => {
+        clearTimeout(timer);
+        v.removeEventListener("seeked", done);
+        resolve();
+      };
+      v.addEventListener("seeked", done);
+      timer = setTimeout(done, 4000);
+      v.currentTime = t;
+    });
+  }
+  // Binary "ink" fingerprint of the table body (text pixels), used to spot page changes and duplicates.
+  function signature(img, rect) {
+    const { w, data } = img;
+    const out = [];
+    for (let y = rect.y0; y < rect.y1; y += 2) {
+      for (let x = rect.x0; x < rect.x1; x += 2) {
+        const i = (y * w + x) * 4;
+        out.push(data[i] + data[i + 1] + data[i + 2] < 420 ? 1 : 0);
+      }
+    }
+    return Uint8Array.from(out);
+  }
+  // Share of ink pixels that differ, in percent of all ink.
+  function sigDiff(a, b) {
+    let diff = 0, ink = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] || b[i]) ink++;
+      if (a[i] !== b[i]) diff++;
+    }
+    return ink ? (diff / ink) * 100 : 0;
+  }
+  async function readPage(img, layout, worker) {
+    const { head, rows } = layout;
+    const bottom = rows.length ? rows[rows.length - 1].y1 : head.y1 + head.hh * 5;
+    const cx = (head.x0 + head.x1) / 2;
+    // "N / M" is centred under the table; read the two numbers on either side of the slash separately.
+    const y0 = Math.round(bottom + head.hh * 0.55), y1 = Math.round(Math.min(img.h - 1, bottom + head.hh * 1.95));
+    if (y1 <= y0) return null;
+    const gap = Math.round(head.hh * 0.16);
+    await worker.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "0123456789" });
+    const num = async (x0, x1) => ((await worker.recognize(cellCanvas(img, { x0, x1, y0, y1 }, head.hh))).data.text || "").replace(/\D/g, "");
+    // Read the whole "N / M" label once; fall back to the two halves when the slash swallows a digit.
+    const whole = ((await worker.recognize(cellCanvas(img, { x0: Math.round(cx - head.hh * 1.3), x1: Math.round(cx + head.hh * 1.3), y0, y1 }, head.hh))).data.text || "").trim();
+    let left = "", right = "";
+    const parts = whole.split(/\s+/).filter(Boolean);
+    if (parts.length === 2) [left, right] = parts;
+    else {
+      left = await num(Math.round(cx - head.hh * 1.3), Math.round(cx - gap));
+      right = await num(Math.round(cx + gap), Math.round(cx + head.hh * 1.3));
+    }
+    await worker.setParameters({ tessedit_char_whitelist: "" });
+    readPage.last = left + "/" + right;
+    if (!left || !right) return null;
+    const no = Number(left), total = Number(right);
+    return no >= 1 && no <= total ? { no, total } : null;
+  }
+
+  // Steps through a screen recording of the record pages and reads each distinct page once.
+  async function recognizeVideo(file, opts = {}) {
+    const v = await loadVideo(file);
+    try {
+      const duration = v.duration;
+      if (!isFinite(duration) || duration <= 0) throw new Error("视频时长读取失败，请换个录屏格式再试");
+      const scale = Math.min(1, 2400 / Math.max(v.videoWidth, v.videoHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(v.videoWidth * scale);
+      canvas.height = Math.round(v.videoHeight * scale);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const worker = await getWorker();
+      const step = 0.15;
+      const pages = new Map();
+      const sigs = [];
+      let base = null, prevSig = null, total = 0, order = 0, poolSeen = null, sawTable = false;
+      for (let t = 0; t < duration; t += step) {
+        await seek(v, Math.min(t, duration - 0.04));
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+        const img = { w: canvas.width, h: canvas.height, data: ctx.getImageData(0, 0, canvas.width, canvas.height).data };
+        if (opts.onProgress) opts.onProgress(t / duration, pages.size, total);
+        const layout = findLayout(img);
+        if (opts.debug) opts.debug(t, layout && { hh: layout.head.hh, x0: layout.head.x0, y1: layout.head.y1, rows: layout.rows.length });
+        if (!layout || !layout.rows.length) {
+          prevSig = null;
+          continue;
+        }
+        sawTable = true;
+        const { head } = layout;
+        if (!base || Math.abs(base.y0 - head.y1) > 4 || Math.abs(base.x0 - head.x0) > 4) {
+          base = { x0: head.x0, x1: head.x1, y0: head.y1, y1: Math.min(img.h - 1, head.y1 + Math.round(head.hh * 5)) };
+          prevSig = null;
+        }
+        const sig = signature(img, base);
+        const stable = prevSig && sigDiff(sig, prevSig) < 4;
+        if (opts.debug) opts.debug(t, "diff " + (prevSig ? sigDiff(sig, prevSig).toFixed(2) : "-") + " min " + (sigs.length ? Math.min(...sigs.map((s) => sigDiff(sig, s))).toFixed(2) : "-"));
+        prevSig = sig;
+        if (!stable) continue;
+        if (sigs.some((s) => sigDiff(sig, s) < 12)) continue;
+        sigs.push(sig);
+        // Page numbers are only used to report how many pages exist; distinct pages are told apart by content.
+        const page = await readPage(img, layout, worker);
+        if (opts.debug) opts.debug(t, "page " + JSON.stringify(page) + " raw " + JSON.stringify(readPage.last));
+        if (page) total = Math.max(total, page.total);
+        const key = "s" + order;
+        const rows = await readRows(img, layout, worker, { pool: opts.pool, checkPool: !poolSeen, trace: opts.trace });
+        if (!poolSeen) {
+          poolSeen = rows[0]?.pool || null;
+          if (opts.pool) rows.forEach((r) => { r.pool = opts.pool; r.warn.pool = false; });
+        }
+        pages.set(key, { no: page ? page.no : null, order: order++, rows });
+      }
+      if (!sawTable) throw new Error("视频里没找到破幕记录表格，请录制游戏内「破幕记录」页面");
+      // Recordings page forward (newest first); keep the order in which pages appeared.
+      const list = [...pages.values()].sort((a, b) => a.order - b.order);
+      // Drop non-record rows (pagination strip etc.): a real record always has a readable time.
+      const rows = list.flatMap((p) => p.rows).filter((r) => !r.warn.time && r.time);
+      return { rows, pages: list.length, total, missing: total > list.length ? total - list.length : 0, poolSeen };
+    } finally {
+      URL.revokeObjectURL(v.src);
+      v.removeAttribute("src");
+      v.load();
+    }
+  }
+
+  // Screenshots overlap when scrolling; stitch them by matching the overlapping run of rows.
+  function mergeShots(shots) {
+    const key = (r) => r.time + "|" + r.name + "|" + r.pool + "|" + r.rank + (r.up ? "u" : "");
+    const ordered = shots.filter((s) => s.length).map((rows, index) => ({ rows, index }));
+    ordered.sort((a, b) => (a.rows[0].time > b.rows[0].time ? -1 : a.rows[0].time < b.rows[0].time ? 1 : a.index - b.index));
+    const merged = [];
+    for (const { rows } of ordered) {
+      const keys = rows.map(key);
+      const mk = merged.map(key);
+      let overlap = 0;
+      for (let k = Math.min(mk.length, keys.length); k > 0; k--) {
+        let same = true;
+        for (let j = 0; j < k && same; j++) same = mk[mk.length - k + j] === keys[j];
+        if (same) {
+          overlap = k;
+          break;
+        }
+      }
+      if (!overlap && mk.length >= keys.length) {
+        const joined = "\n" + mk.join("\n") + "\n";
+        if (joined.includes("\n" + keys.join("\n") + "\n")) continue; // same screenshot twice
+      }
+      merged.push(...rows.slice(overlap));
+    }
+    return merged;
+  }
+
+  return {
+    recognize,
+    recognizeVideo,
+    // Snap an unknown 4★/5★ name (e.g. from an older import) to the closest known name of that rarity.
+    fixName: (name, rank, pool) => {
+      if (rank < 4) return null;
+      const standard = rank === 5 && /固定/.test(pool || "");
+      if (standard ? STANDARD_FIVE.includes(name) : NAMES.some((n) => n[0] === name)) return null;
+      const m = matchName(name, rank, pool);
+      return m.value && m.value !== name ? { name: m.value, type: m.type } : null;
+    },
+    mergeShots,
+    debugLayout: async (file) => {
+      const img = await readImage(file);
+      const l = findLayout(img);
+      return l && { w: img.w, h: img.h, head: l.head, rows: l.rows };
+    },
+    names: NAMES.map((n) => n[0]),
+    pools: POOL_NAMES,
+    preload: () => getWorker(),
+    set onProgress(fn) {
+      progressHandler = fn;
+    },
+  };
+})();
+
+</script>
+<script>
+(() => {
+  "use strict";
+
+  const STORE_KEY = "spga:data:v1";
+  const PREF_KEY = "spga:pref:v1";
+
+  // Pool families as shown in the official record ("破幕类型").
+  const POOLS = {
+    lc: { key: "lc", name: "限时剧目", short: "限时剧目", max: 100, kind: "角色", limited: true },
+    lm: { key: "lm", name: "限时独白", short: "限时独白", max: 80, kind: "动机", limited: true },
+    sc: { key: "sc", name: "固定剧目", short: "固定剧目", max: 80, kind: "角色", limited: false },
+    sm: { key: "sm", name: "固定独白", short: "固定独白", max: 80, kind: "动机", limited: false },
+    nb: { key: "nb", name: "首演剧目", short: "首演剧目", max: 50, kind: "角色", limited: false },
+  };
+  const POOL_ORDER = ["lc", "lm", "sc", "sm", "nb"];
+  const POOL_ALIASES = [
+    ["lc", /限时剧目|限時劇目|limited.*(character|repertoire)|^3$/i],
+    ["lm", /限时独白|限時獨白|limited.*(motive|monologue)|^4$/i],
+    ["sc", /固定剧目|固定劇目|standard.*(character|repertoire)|^1$/i],
+    ["sm", /固定独白|固定獨白|standard.*(motive|monologue)|^2$/i],
+    ["nb", /首演剧目|首演劇目|newbie|beginner|^5$/i],
+  ];
+
+  const $ = (sel) => document.querySelector(sel);
+  const state = { data: loadData(), pool: "lc", showFour: true, limit: 20, shareBlob: null, cache: { key: "", value: null } };
+  Object.assign(state, loadPrefs());
+
+  // ---------- storage ----------
+  function loadData() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (d && d.accounts) return d;
+    } catch {}
+    return { current: null, accounts: {} };
+  }
+  function saveData() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state.data));
+    } catch {
+      toast("浏览器存储空间不足，保存失败");
+    }
+  }
+  function loadPrefs() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREF_KEY)) || {};
+      return { showFour: p.showFour !== false, pool: POOLS[p.pool] ? p.pool : "lc" };
+    } catch {
+      return {};
+    }
+  }
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({ showFour: state.showFour, pool: state.pool }));
+    } catch {}
+  }
+  function currentAccount() {
+    const d = state.data;
+    if (d.current && d.accounts[d.current]) return d.accounts[d.current];
+    const first = Object.keys(d.accounts)[0];
+    d.current = first || null;
+    return first ? d.accounts[first] : null;
+  }
+
+  // ---------- helpers ----------
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+  function fmtTime(date) {
+    return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+  }
+  const fmtNum = (n) => Number(n).toLocaleString("zh-CN");
+  function hashHue(text) {
+    let h = 0;
+    for (const ch of String(text)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return h % 360;
+  }
+  function toast(message) {
+    const el = $("#toast");
+    el.textContent = message;
+    el.classList.add("is-show");
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.remove("is-show"), 2800);
+  }
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    }
+  }
+  function download(name, blob) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  // ---------- import ----------
+  function poolKeyOf(raw) {
+    const text = String(raw ?? "").trim();
+    for (const [key, re] of POOL_ALIASES) if (re.test(text)) return key;
+    return null;
+  }
+  function rankOf(raw) {
+    // Official record: level 0 normal(3★), 1 purple(4★), 2 purple-up, 3 yellow(5★), 4 yellow-up.
+    if (raw.rank != null && raw.rank !== "") return Number(raw.rank);
+    const level = Number(raw.level);
+    if (level >= 3) return 5;
+    if (level >= 1) return 4;
+    return 3;
+  }
+  function upOf(raw) {
+    if (raw.up != null) return raw.up ? 1 : 0;
+    const level = Number(raw.level);
+    return level === 2 || level === 4 ? 1 : 0;
+  }
+  function normalizeTime(raw) {
+    const t = String(raw || "").trim().replace(/\//g, "-").replace("T", " ");
+    const m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    if (!m) return t;
+    return m[1] + "-" + pad(m[2]) + "-" + pad(m[3]) + " " + pad(m[4] || 0) + ":" + pad(m[5] || 0) + ":" + pad(m[6] || 0);
+  }
+
+  // Records come newest first; equal timestamps (ten-pulls) keep that order. We store oldest first.
+  function normalizeList(list) {
+    const rows = [];
+    const total = list.length;
+    list.forEach((raw, index) => {
+      const p = poolKeyOf(raw.pool_type_name ?? raw.pool_type ?? raw.gacha_type);
+      if (!p) return;
+      const t = normalizeTime(raw.date ?? raw.time);
+      rows.push({
+        p,
+        t,
+        n: String(raw.item_name ?? raw.name ?? "未知"),
+        k: String(raw.item_type_name ?? raw.item_type ?? ""),
+        r: rankOf(raw),
+        u: upOf(raw),
+        o: total - index,
+      });
+    });
+    rows.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.o - b.o));
+    return rows;
+  }
+
+  // Merge an import into stored history: records inside the imported time range are replaced,
+  // older and newer stored records are kept (screenshots may cover only part of the history).
+  function mergeRows(account, incoming) {
+    if (!incoming.length) return 0;
+    // Merge per pool: an import only replaces records of the pools it contains, inside its time range.
+    let items = account.items;
+    let added = 0;
+    for (const p of new Set(incoming.map((it) => it.p))) {
+      const inc = incoming.filter((it) => it.p === p);
+      const from = inc[0].t;
+      const to = inc[inc.length - 1].t;
+      const keep = items.filter((it) => it.p !== p || it.t < from || it.t > to);
+      added += Math.max(0, inc.length - (items.length - keep.length));
+      items = keep.concat(inc.map(({ o, ...rest }) => rest));
+    }
+    items.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+    account.items = items;
+    account.updatedAt = Date.now();
+    state.cache.key = "";
+    return added;
+  }
+
+  function importPayload(text) {
+    let json;
+    try {
+      json = JSON.parse(String(text).trim().replace(/^\uFEFF/, ""));
+    } catch {
+      throw new Error("内容不是有效的 JSON。请确认复制的是命令运行完成后的结果");
+    }
+    let list;
+    let uid = "";
+    let meta = {};
+    if (Array.isArray(json)) list = json;
+    else if (json && Array.isArray(json.list)) {
+      list = json.list;
+      uid = String(json.role_id || json.uid || "");
+      meta = { world: String(json.world_id || ""), region: String(json.region || "") };
+    } else if (json && json.data && Array.isArray(json.data.log_data)) list = json.data.log_data;
+    else if (json && json.app === "silverpalace-gacha-analysis" && json.accounts) {
+      let added = 0;
+      for (const acc of Object.values(json.accounts)) {
+        const target = ensureAccount(acc.uid, { nickname: acc.nickname || "侦探" });
+        const before = target.items.length;
+        const map = new Map(target.items.map((it) => [it.t + "|" + it.n + "|" + it.p, it]));
+        for (const it of acc.items || []) map.set(it.t + "|" + it.n + "|" + it.p, it);
+        target.items = [...map.values()].sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+        target.updatedAt = Date.now();
+        added += target.items.length - before;
+        state.data.current = target.uid;
+      }
+      state.cache.key = "";
+      saveData();
+      return { added, total: added, uid: state.data.current };
+    } else throw new Error("没有识别出破幕记录格式");
+
+    const rows = normalizeList(list);
+    if (!rows.length) throw new Error(list.length ? "记录里没有可识别的卡池类型" : "记录是空的：最近 6 个月可能没有破幕记录");
+    if (!uid) uid = "local";
+    const account = ensureAccount(uid, meta);
+    const added = mergeRows(account, rows);
+    state.data.current = account.uid;
+    if (account.demo) account.demo = false;
+    saveData();
+    return { added, total: rows.length, uid };
+  }
+
+  function ensureAccount(uid, extra = {}) {
+    const key = String(uid);
+    const accounts = state.data.accounts;
+    if (!accounts[key]) accounts[key] = { uid: key, nickname: "侦探", items: [], updatedAt: 0 };
+    for (const [k, v] of Object.entries(extra)) if (v) accounts[key][k] = v;
+    return accounts[key];
+  }
+
+  function exportBackup(account) {
+    const body = { app: "silverpalace-gacha-analysis", version: 1, exported_at: fmtTime(new Date()), accounts: { [account.uid]: account } };
+    download("破幕分析备份_" + account.uid + "_" + fmtTime(new Date()).slice(0, 10) + ".json", new Blob([JSON.stringify(body)], { type: "application/json" }));
+  }
+
+  // ---------- analysis ----------
+  // Standard-pool 5★ (c_gachatable 1001 / 1002). Pulling one of these in a limited pool = lost 50/50 ("歪").
+  // Name-based so a missed UP arrow in screenshots/videos can't turn a limited 5★ into a loss.
+  const STANDARD_FIVE = new Set(["馨西亚二世", "库拉蒂", "雷可司", "汀思黎", "摩戈", "午间梦之谜", "秩序与罚之谜", "骑士精神之谜", "隐秘齿轮之谜", "爱与死之谜"]);
+  function isOffBanner(it) {
+    if (STANDARD_FIVE.has(it.n)) return true;
+    if (it.u) return false;
+    return !LIMITED_FIVE.has(it.n) ? !it.u : false;
+  }
+  const LIMITED_FIVE = new Set(["灰姑娘", "厄什栗", "厄什栗·灰姑娘", "红蔷薇", "绊生", "卡芯莎", "多芒", "菲莉亚娜", "石中流火之谜", "血洗礼之谜", "灰姑娘之谜", "小红帽之谜", "小美人鱼之谜", "生无回之谜", "睡美人之谜", "白雪公主之谜", "小飞侠之谜", "王座侧影之谜", "睡前故事之谜", "镜中你我之谜"]);
+
+  function analyzePool(items, key) {
+    const pool = POOLS[key];
+    let pity = 0;
+    let pity4 = 0;
+    let fours = [];
+    let fourCount = 0;
+    let guaranteed = false;
+    const fives = [];
+    let n = 0;
+    let lastUpAt = 0;
+    for (const it of items) {
+      n += 1;
+      pity += 1;
+      pity4 += 1;
+      if (it.r >= 5) {
+        const off = pool.limited ? isOffBanner(it) : false;
+        if (!off) lastUpAt = n;
+        fives.push({ name: it.n, type: it.k, time: it.t, pulls: pity, off, fours });
+        if (pool.limited) guaranteed = off;
+        pity = 0;
+        pity4 = 0;
+        fours = [];
+      } else if (it.r === 4) {
+        fours.push({ name: it.n, type: it.k, pulls: pity4, up: !!it.u });
+        fourCount += 1;
+        pity4 = 0;
+      }
+    }
+    const total = items.length;
+    const used = total - pity;
+    const offCount = fives.filter((f) => f.off).length;
+    const upCount = fives.length - offCount;
+    return {
+      key,
+      total,
+      fives,
+      current: { pulls: pity, fours },
+      offCount,
+      upCount,
+      fourCount,
+      guaranteed,
+      fiveAvg: fives.length ? used / fives.length : null,
+      // pulls up to the last limited 5★, divided by limited count (trailing off-banner pulls excluded)
+      upAvg: pool.limited && upCount ? lastUpAt / upCount : null,
+      best: fives.length ? Math.min(...fives.map((f) => f.pulls)) : null,
+      used,
+    };
+  }
+
+  // ---------- detective titles (src/ranks.json, 40 levels for the 100-pull limited pity) ----------
+  const RANKS = [{"level":1,"minScore":0,"maxScore":2.5,"avgPullsHint":"98 ~ 100 抽","tier":"abyss","title":"判处无期徒刑（保底狱）","comment":"经审理，你对百抽大保底忠诚不二，特判终身监禁于保底线内，不得假释。"},{"level":2,"minScore":2.5,"maxScore":5,"avgPullsHint":"96 ~ 98 抽","tier":"abyss","title":"犯人看了都想自首","comment":"连凶手都看不下去你99抽不出货的惨状，主动掀开帷幕站出来认罪了。"},{"level":3,"minScore":5,"maxScore":7.5,"avgPullsHint":"94 ~ 96 抽","tier":"abyss","title":"吊销侦探执照警告","comment":"推理全靠100发审视弹硬砸，毫无技巧可言，剧场蒙羞！"},{"level":4,"minScore":7.5,"maxScore":10,"avgPullsHint":"92 ~ 94 抽","tier":"abyss","title":"百幕死神·柯南附体","comment":"走哪哪出事，抽哪哪保底，建议出门自带避雷针。"},{"level":5,"minScore":10,"maxScore":12.5,"avgPullsHint":"90 ~ 92 抽","tier":"abyss","title":"帷幕拉不开的保安队长","comment":"怀疑剧场后台的拉幕绳被你拽断了，不到第100次死活不肯开场。"},{"level":6,"minScore":12.5,"maxScore":15,"avgPullsHint":"88 ~ 90 抽","tier":"abyss","title":"工伤赔偿申请中","comment":"每一次第99次破幕才出金，都是对你精神状态的毁灭性打击。"},{"level":7,"minScore":15,"maxScore":17.5,"avgPullsHint":"86 ~ 88 抽","tier":"abyss","title":"感动剧场十大慈善家","comment":"专挑最贵的百抽保底买单，剧场扩建的砖头有一半是你捐的。"},{"level":8,"minScore":17.5,"maxScore":20,"avgPullsHint":"84 ~ 86 抽","tier":"abyss","title":"线索全歪的冤种侦探","comment":"虽然最后抓到了限定真凶，但中间误抓的常驻角色已经能凑两桌麻将了。"},{"level":9,"minScore":20,"maxScore":22.5,"avgPullsHint":"83 ~ 84 抽","tier":"unlucky","title":"审讯室常驻人口","comment":"百幕之内必先抓几个常驻角色回来凑数，审讯室的板凳都快坐穿了。"},{"level":10,"minScore":22.5,"maxScore":25,"avgPullsHint":"81 ~ 83 抽","tier":"unlucky","title":"玄学彻底失效体质","comment":"换时间、换地点、换姿势都没用，认命吧，你就是百抽体质。"},{"level":11,"minScore":25,"maxScore":27.5,"avgPullsHint":"80 ~ 81 抽","tier":"unlucky","title":"刑侦界苦力天花板","comment":"没有天赋，全靠硬肝，每一发保底都是你用汗水换来的加班证明。"},{"level":12,"minScore":27.5,"maxScore":30,"avgPullsHint":"78 ~ 80 抽","tier":"unlucky","title":"真凶最后1秒才登场","comment":"悬疑感拉满，不到第100次破幕，连你自己都不知道抽的是不是限定池。"},{"level":13,"minScore":30,"maxScore":32.5,"avgPullsHint":"77 ~ 78 抽","tier":"unlucky","title":"迷雾深处的苦行侦探","comment":"你在漫长的八九十幕迷雾中独自摸索，好在最终还是摸到了真相的边。"},{"level":14,"minScore":32.5,"maxScore":35,"avgPullsHint":"75 ~ 77 抽","tier":"unlucky","title":"稍微找回点推理尊严","comment":"平均80抽以内破案，虽然过程曲折了点，但至少没有走完最惨的100步。"},{"level":15,"minScore":35,"maxScore":37.5,"avgPullsHint":"74 ~ 75 抽","tier":"unlucky","title":"在保底边缘试探的警探","comment":"每次眼看就要吃满百幕保底，嫌疑人终于在最后关头露出了马脚。"},{"level":16,"minScore":37.5,"maxScore":40,"avgPullsHint":"73 ~ 74 抽","tier":"unlucky","title":"循规蹈矩的学院派","comment":"严格按照教科书流程办案，虽然不快，但每一步都走得踏踏实实。"},{"level":17,"minScore":40,"maxScore":42.5,"avgPullsHint":"72 ~ 73 抽","tier":"normal","title":"差一点就跑赢期望值","comment":"平均73抽破案，距离剧场平均水平只差两发审视弹的距离。"},{"level":18,"minScore":42.5,"maxScore":45,"avgPullsHint":"71 ~ 72 抽","tier":"normal","title":"剧场模范打工人","comment":"打卡上下班，70抽左右准时破幕，不加班也不早退，堪称行业标杆。"},{"level":19,"minScore":45,"maxScore":47.5,"avgPullsHint":"70 ~ 71 抽","tier":"normal","title":"准予正常结案","comment":"平均71抽破案，完全符合官方1.4%综合概率，不功不过，准予通行。"},{"level":20,"minScore":47.5,"maxScore":50,"avgPullsHint":"68 ~ 70 抽","tier":"normal","title":"剧场天平的忠实守卫","comment":"既不让策划亏本，也不让自己心碎，完美维持了剧场的概率平衡。"},{"level":21,"minScore":50,"maxScore":52.5,"avgPullsHint":"66 ~ 68 抽","tier":"normal","title":"第六感偶尔在线","comment":"偶尔灵光一闪提前出货，虽然不多，但足够你在同行面前吹三天。"},{"level":22,"minScore":52.5,"maxScore":55,"avgPullsHint":"64 ~ 66 抽","tier":"normal","title":"微光眷顾的见习侦探","comment":"推理途中偶尔降临的意外线索，足以抚平漫长等待的疲惫。"},{"level":23,"minScore":55,"maxScore":57.5,"avgPullsHint":"61 ~ 64 抽","tier":"normal","title":"推理速度超越平均线","comment":"百幕保底对你来说只是个摆设，你的破案效率已经甩开大半侦探。"},{"level":24,"minScore":57.5,"maxScore":60,"avgPullsHint":"58 ~ 61 抽","tier":"normal","title":"顺风航行的寻踪者","comment":"命运的微风正轻轻推着你的脚步，让你比常人更快揭开谜底。"},{"level":25,"minScore":60,"maxScore":62.5,"avgPullsHint":"55 ~ 58 抽","tier":"lucky","title":"聚光灯垂青的幸运儿","comment":"舞台开始回应你的呼唤，耀眼的金色光芒比预想中来得更早一些。"},{"level":26,"minScore":62.5,"maxScore":65,"avgPullsHint":"52 ~ 55 抽","tier":"lucky","title":"这破案效率不科学","comment":"别人还在现场找放大镜，你平均50多抽就已经把限定角色铐回家了。"},{"level":27,"minScore":65,"maxScore":67.5,"avgPullsHint":"49 ~ 52 抽","tier":"lucky","title":"直觉系天才推理家","comment":"根本不看常驻干扰项，每次出手都直奔当期限定真凶而去。"},{"level":28,"minScore":67.5,"maxScore":70,"avgPullsHint":"46 ~ 49 抽","tier":"lucky","title":"受命运注视的名侦探","comment":"你的每一次审视似乎都能直击核心，收获意料之外的提前登场。"},{"level":29,"minScore":70,"maxScore":72.5,"avgPullsHint":"43 ~ 46 抽","tier":"lucky","title":"45抽速通流侦探","comment":"跳过所有推理前摇，平均四十五抽直接宣布案件告破，剧场为你连夜加薪。"},{"level":30,"minScore":72.5,"maxScore":75,"avgPullsHint":"40 ~ 43 抽","tier":"lucky","title":"黄金律动的共鸣者","comment":"你已掌握了破幕的韵律，金色的光芒总能在恰当的时刻为你绽放。"},{"level":31,"minScore":75,"maxScore":77.5,"avgPullsHint":"37 ~ 40 抽","tier":"lucky","title":"嫌疑人主动送上门","comment":"你甚至还没开始掏出审视弹，限定角色就已经自己掀开帷幕走过来了。"},{"level":32,"minScore":77.5,"maxScore":80,"avgPullsHint":"34 ~ 37 抽","tier":"lucky","title":"剧场里的透视挂玩家","comment":"怀疑你提前偷看了剧本，不然怎么可能平均30多抽就精准锁定真凶？"},{"level":33,"minScore":80,"maxScore":82.5,"avgPullsHint":"31 ~ 34 抽","tier":"godlike","title":"天理偏爱的气运侦探","comment":"剧场的规则仿佛在为你让路，所有的限定主角都在第一时间与你相逢。"},{"level":34,"minScore":82.5,"maxScore":85,"avgPullsHint":"28 ~ 31 抽","tier":"godlike","title":"全城通缉的剧场关系户","comment":"破幕对你来说跟呼吸一样简单，建议把你的侦探证直接换成VIP黑卡。"},{"level":35,"minScore":85,"maxScore":87.5,"avgPullsHint":"25 ~ 28 抽","tier":"godlike","title":"打破概率壁垒的先行者","comment":"冰冷的数字无法定义你的上限，你用一次次奇迹改写了既定的剧本。"},{"level":36,"minScore":87.5,"maxScore":90,"avgPullsHint":"22 ~ 25 抽","tier":"godlike","title":"建议查查，不像演的","comment":"平均20多抽破幕？严查！必须严查！这绝对是和剧场后台串通好了！"},{"level":37,"minScore":90,"maxScore":92.5,"avgPullsHint":"18 ~ 22 抽","tier":"godlike","title":"执掌剧场奇迹的化身","comment":"金光对你而言不再是稀缺的奖赏，而是随手可得的日常风景。"},{"level":38,"minScore":92.5,"maxScore":95,"avgPullsHint":"15 ~ 18 抽","tier":"godlike","title":"建议移交最高法庭","comment":"十连双黄、提前出金成日常，你的账号已经构成了“严重拉仇恨罪”。"},{"level":39,"minScore":95,"maxScore":97.5,"avgPullsHint":"10 ~ 15 抽","tier":"godlike","title":"凌驾于剧本之上的神明","comment":"你已超越了运气的范畴，你所在之处，即是奇迹本身。"},{"level":40,"minScore":97.5,"maxScore":100,"avgPullsHint":"1 ~ 10 抽","tier":"godlike","title":"建议官方永久封号","comment":"这已经不是推理了，这是赤裸裸的规则破坏者，建议直接封号保平安！"}].map((r) => {
+    const m = r.avgPullsHint.match(/(\d+)\s*~\s*(\d+)/);
+    return { ...r, lo: Number(m[1]), hi: Number(m[2]) };
+  });
+  const TIER_TONE = { abyss: "red", unlucky: "red", normal: "green", lucky: "gold", godlike: "gold" };
+  const HEADS = {"库拉蒂":"1502","阿芙":"1004","法索":"1003","馨西亚二世":"1505","劳伦":"1006","尔阁":"1007","雷可司":"1503","格林":"1005","红蔷薇":"1504","古科":"1016","咯噔队长":"1009","边沁":"1008","绊生":"1508","考狄莱":"1011","蓝舌":"1010","汀思黎":"1509","梭闪":"1013","菲斯":"1014","摩戈":"1507","卡芯莎":"1512","多芒":"1515","灰姑娘":"1501","厄什栗":"1501","厄什栗·灰姑娘":"1501"}; // character name -> portrait id (src/heads.json)
+
+  // Average pulls per limited 5★ (normalised to a 100-pull pity) -> 0~100 score, interpolated inside each band.
+  function scoreOf(avg) {
+    const a = Math.max(1, Math.min(100, avg));
+    for (const r of RANKS) {
+      if (a >= r.lo && a <= r.hi) return r.minScore + ((r.hi - a) / Math.max(1, r.hi - r.lo)) * (r.maxScore - r.minScore);
+    }
+    return a > 98 ? 0 : 100;
+  }
+  function rankOfScore(score) {
+    const s = Math.max(0, Math.min(100, score));
+    if (s >= 100) return RANKS[RANKS.length - 1];
+    return RANKS.find((r) => s >= r.minScore && s < r.maxScore) || RANKS[18];
+  }
+
+  // stat = { used, ups, pending }: pulls spent on finished limited cycles (normalised), limited 5★ won, pulls since.
+  function rate(stat) {
+    if (!stat.used && !stat.pending) return { title: "等待开庭", tone: "gold", level: null, desc: "还没有限时卡池的破幕记录", comment: "" };
+    if (!stat.ups) {
+      return { title: "案件侦办中", tone: stat.pending >= 70 ? "red" : "gold", level: null, desc: "已投入 " + Math.round(stat.pending) + " 抽，还没抓到限定真凶", comment: "出第一个限定后就能拿到正式称号。" };
+    }
+    const avg = stat.used / stat.ups;
+    const score = scoreOf(avg);
+    const r = rankOfScore(score);
+    return {
+      title: r.title,
+      tone: TIER_TONE[r.tier] || "green",
+      tier: r.tier,
+      level: r.level,
+      score,
+      avg,
+      desc: "Lv." + r.level + " · 平均 " + avg.toFixed(1) + " 抽出限定（本档 " + r.avgPullsHint + "）",
+      comment: r.comment,
+    };
+  }
+
+  // Combine limited pools; 独白 (80 pity) is scaled to the 100-pull pity the titles are written for.
+  // `from`: only count limited 5★ obtained at/after this time, but always with their full pity.
+  function limitedStat(items, from = "") {
+    const stat = { used: 0, ups: 0, pending: 0 };
+    for (const key of ["lc", "lm"]) {
+      const scale = 100 / POOLS[key].max;
+      let since = 0;
+      for (const it of items) {
+        if (it.p !== key) continue;
+        since += 1;
+        if (it.r >= 5 && !isOffBanner(it)) {
+          if (it.t >= from) {
+            stat.used += since * scale;
+            stat.ups += 1;
+          }
+          since = 0;
+        }
+      }
+      stat.pending += since * scale;
+    }
+    return stat;
+  }
+
+  function analyzeAccount(account) {
+    const key = account.uid + ":" + account.updatedAt + ":" + account.items.length;
+    if (state.cache.key === key) return state.cache.value;
+    const byPool = Object.fromEntries(POOL_ORDER.map((k) => [k, []]));
+    for (const it of account.items) if (byPool[it.p]) byPool[it.p].push(it);
+    const pools = Object.fromEntries(POOL_ORDER.map((k) => [k, analyzePool(byPool[k], k)]));
+
+    let used = 0;
+    let fiveCount = 0;
+    let best = null;
+    let pulls = 0;
+    for (const k of POOL_ORDER) {
+      used += pools[k].used;
+      pulls += pools[k].total;
+      fiveCount += pools[k].fives.length;
+      if (pools[k].best != null) best = best == null ? pools[k].best : Math.min(best, pools[k].best);
+    }
+
+    let latest = "";
+    for (const it of account.items) if (it.t > latest) latest = it.t;
+    let recentFrom = "9999";
+    if (latest) {
+      const since = new Date(latest.replace(" ", "T"));
+      since.setDate(since.getDate() - 42);
+      recentFrom = fmtTime(since);
+    }
+    const value = {
+      pools,
+      total: pulls,
+      fiveCount,
+      career: rate(limitedStat(account.items)),
+      version: rate(limitedStat(account.items, recentFrom)),
+      best,
+      first: account.items[0]?.t || "",
+      last: latest,
+    };
+    state.cache = { key, value };
+    return value;
+  }
+
+  // ---------- rendering ----------
+  function barTone(pulls, key) {
+    const max = POOLS[key].max;
+    if (pulls <= max * 0.45) return "green";
+    if (pulls <= max * 0.74) return "yellow";
+    return "red";
+  }
+
+  function avatarHtml(name, type, unknown) {
+    if (unknown) return '<div class="avatar is-unknown" aria-hidden="true">?</div>';
+    if (HEADS[name]) return '<div class="avatar has-head" aria-hidden="true"><img src="assets/ui/head/' + HEADS[name] + '.webp" alt="" loading="lazy"></div>';
+    const hue = hashHue(name);
+    const bg = "linear-gradient(150deg, hsl(" + ((hue + 30) % 360) + " 55% 58%), hsl(" + hue + " 45% 32%))";
+    const motive = /动机|動機|motive/i.test(type);
+    return '<div class="avatar' + (motive ? " is-motive" : "") + '" style="background:' + bg + '" aria-hidden="true">' + esc([...name][0] || "?") + "</div>";
+  }
+
+  function dateHtml(time, isCurrent) {
+    if (isCurrent) return "至今";
+    const year = time.slice(0, 4);
+    const md = time.slice(5, 10);
+    return year === String(new Date().getFullYear()) ? esc(md) : '<span class="year">' + esc(year) + "</span>" + esc(md);
+  }
+
+  function foursHtml(fours) {
+    if (!state.showFour || !fours.length) return "";
+    return '<div class="fours">' + fours.map((f) => '<span class="chip' + (f.up ? " is-up" : "") + (HEADS[f.name] ? " has-head" : "") + '" title="' + (f.up ? "UP · " : "") + "距上个四星 " + f.pulls + ' 抽">' + (HEADS[f.name] ? '<img src="assets/ui/head/' + HEADS[f.name] + '.webp" alt="" loading="lazy">' : "") + esc(f.name) + "<b>" + f.pulls + "</b></span>").join("") + "</div>";
+  }
+
+  function rowHtml(entry, key, isCurrent) {
+    const pool = POOLS[key];
+    const pct = Math.max(18, Math.min(100, (entry.pulls / pool.max) * 100));
+    const tone = barTone(entry.pulls, key);
+    const tag = entry.off ? '<span class="tag" title="不是当期限定，下一个五星必定是当期限定">歪</span>' : "";
+    return '<div class="row">' +
+      '<div class="row-left" title="' + (isCurrent ? "" : esc(entry.time)) + '">' +
+      avatarHtml(entry.name || "", entry.type, isCurrent) +
+      '<div class="row-name">' + (isCurrent ? "" : esc(entry.name)) + "</div>" +
+      "<div>" + dateHtml(entry.time || "", isCurrent) + "</div></div>" +
+      '<div class="row-main"><div class="bar-line"><div class="track"><div class="bar ' + tone + '" style="width:' + pct.toFixed(1) + '%">' + entry.pulls + "<small>抽</small></div></div>" + tag + "</div>" +
+      foursHtml(entry.fours) + "</div></div>";
+  }
+
+  function renderProfile(account, analysis) {
+    const el = $("#profile");
+    if (!account) {
+      el.innerHTML = "";
+      return;
+    }
+    const accounts = Object.values(state.data.accounts);
+    const select = accounts.length > 1
+      ? '<select class="account-select" data-role="account" aria-label="切换账号">' + accounts.map((a) => '<option value="' + esc(a.uid) + '"' + (a.uid === account.uid ? " selected" : "") + ">" + esc(a.nickname) + " · " + esc(a.demo ? "示例" : a.uid) + "</option>").join("") + "</select>"
+      : "";
+    const updated = account.updatedAt ? fmtTime(new Date(account.updatedAt)).slice(0, 16) : "-";
+    const avatarName = profileAvatar(account);
+    const head = avatarName ? HEADS[avatarName] : null;
+    const tier = analysis.career.tier || "pending";
+    el.innerHTML = '<div class="profile">' +
+      '<button type="button" class="player-head" data-action="pick-avatar" title="更换头像" aria-label="更换头像">' +
+      (head ? '<img class="player-head-img" src="assets/ui/head/' + head + '.webp" alt="">' : '<span class="player-head-ph">' + esc([...account.nickname][0] || "侦") + "</span>") +
+      '<img class="player-head-frame" src="assets/ui/frame.webp" alt=""></button>' +
+      '<div class="profile-main">' +
+      '<div class="title-plate tier-' + esc(tier) + '" title="' + esc(analysis.career.desc) + '"><span>' + esc(analysis.career.title) + "</span></div>" +
+      '<div class="profile-name">' + esc(account.nickname) + '<button type="button" data-action="rename">修改</button></div>' +
+      '<div class="profile-uid">UID:' + esc(account.demo ? "示例数据" : account.uid) + "</div>" +
+      '<div class="profile-sub"><span>更新于 ' + esc(updated) + "</span>" + select + "</div></div></div>" +
+      '<div class="statline"><div>总破幕<strong>' + fmtNum(analysis.total) + ' 次</strong></div>' +
+      '<div class="career tier-' + esc(analysis.career.tier || "pending") + '" title="' + esc(analysis.career.desc + (analysis.career.comment ? "\n" + analysis.career.comment : "")) + '"><span class="career-label">生涯称号' + (analysis.career.level ? '<em>Lv.' + analysis.career.level + "</em>" : "") + '</span><strong class="career-title">' + esc(analysis.career.title) + "</strong></div>" +
+      '<div>最快出金<strong>' + (analysis.best != null ? analysis.best + " 抽" : "-") + "</strong></div></div>" +
+      (analysis.career.comment ? '<p class="career-comment tier-' + esc(analysis.career.tier || "pending") + '">' + esc(analysis.career.comment) + "</p>" : "");
+  }
+
+  function visiblePools(analysis) {
+    return POOL_ORDER.filter((k) => k !== "nb" || analysis.pools[k].total > 0);
+  }
+
+  // Profile avatar: user choice, otherwise the most recent 5★ character that has a portrait.
+  function profileAvatar(account) {
+    if (account.avatar && HEADS[account.avatar]) return account.avatar;
+    for (let i = account.items.length - 1; i >= 0; i--) {
+      const it = account.items[i];
+      if (it.r >= 5 && HEADS[it.n]) return it.n;
+    }
+    for (let i = account.items.length - 1; i >= 0; i--) if (HEADS[account.items[i].n]) return account.items[i].n;
+    return null;
+  }
+  function ownedCharacters(account) {
+    const seen = new Map();
+    for (const it of account.items) if (HEADS[it.n]) seen.set(it.n, Math.max(seen.get(it.n) || 0, it.r));
+    return [...seen.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh")).map(([n, r]) => ({ name: n, rank: r }));
+  }
+  function openAvatarPicker() {
+    const account = currentAccount();
+    if (!account) return;
+    const list = ownedCharacters(account);
+    const current = profileAvatar(account);
+    $("#avatarBody").innerHTML = list.length
+      ? '<p class="lead">从你抽到过的角色里选一个作为头像。</p><div class="avatar-grid">' + list.map((c) =>
+          '<button type="button" class="avatar-opt rk-' + c.rank + (c.name === current ? " is-current" : "") + '" data-action="set-avatar" data-name="' + esc(c.name) + '"><img src="assets/ui/head/' + HEADS[c.name] + '.webp" alt=""><span>' + esc(c.name) + "</span></button>").join("") + "</div>"
+      : '<p class="lead">还没有抽到过角色，导入记录后就能选择头像。</p>';
+    $("#avatarDialog").showModal();
+  }
+
+  function summaryCard(p) {
+    const pool = POOLS[p.key];
+    const left = pool.limited
+      ? p.fives.length + ' <span class="off">/' + p.offCount + '</span><span>出金 / <em class="off">歪</em></span>'
+      : p.fives.length + "<span>出金数</span>";
+    const avg = pool.limited ? p.upAvg : p.fiveAvg;
+    const right = (avg != null ? avg.toFixed(1) : "-") + "<span>" + (pool.limited ? "限定平均" : "出金平均") + "</span>";
+    return '<button type="button" class="sum-card art-' + p.key + (state.pool === p.key ? " is-active" : "") + '" data-action="pool" data-pool="' + p.key + '">' +
+      "<h3>" + pool.short + '</h3><div class="sum-total">' + fmtNum(p.total) + "<small>抽</small></div>" +
+      '<div class="sum-foot"><div>' + left + "</div><div>" + right + "</div></div></button>";
+  }
+
+  function poolStats(p) {
+    const pool = POOLS[p.key];
+    const left = Math.max(0, pool.max - p.current.pulls);
+    const pityNote = pool.limited ? "距保底 · 必出当期限定" : "距保底";
+    return '<div class="pool-stats">' +
+      "<div><strong>" + fmtNum(p.total) + "</strong><span>总抽数</span></div>" +
+      "<div><strong>" + (p.fiveAvg != null ? p.fiveAvg.toFixed(1) : "-") + "</strong><span>五星平均</span></div>" +
+      "<div><strong>" + p.current.pulls + "</strong><span>已垫</span></div>" +
+      "<div><strong>" + left + "</strong><span>" + pityNote + "</span></div></div>";
+  }
+
+  function render() {
+    const account = currentAccount();
+    $("#fab").hidden = !account;
+    if (!account) {
+      renderProfile(null);
+      $("#main").innerHTML = welcomeHtml();
+      return;
+    }
+    const analysis = analyzeAccount(account);
+    renderProfile(account, analysis);
+    const pools = visiblePools(analysis);
+    if (!pools.includes(state.pool)) state.pool = "lc";
+    const p = analysis.pools[state.pool];
+
+    const rows = [];
+    if (p.total > 0) rows.push(rowHtml({ pulls: p.current.pulls, fours: p.current.fours }, p.key, true));
+    const fives = [...p.fives].reverse();
+    for (const f of fives.slice(0, state.limit)) rows.push(rowHtml(f, p.key, false));
+    const more = fives.length > state.limit ? '<button type="button" class="more-btn" data-action="more">显示更多（还有 ' + (fives.length - state.limit) + " 条）</button>" : "";
+    const stampDate = account.updatedAt ? fmtTime(new Date(account.updatedAt)).slice(0, 10) : "";
+    const demo = account.demo ? '<div class="demo-banner"><span>这是随机生成的示例数据，导入自己的记录后即可替换。</span><button type="button" data-action="clear-demo">清除示例</button></div>' : "";
+
+    $("#main").innerHTML = demo +
+      '<section class="panel rating">' +
+      '<div class="verdict tier-' + esc(analysis.version.tier || "pending") + '">' +
+      '<div class="verdict-head"><span class="verdict-tag">近 6 周 · 限时卡池判决</span>' + (analysis.version.level ? '<span class="verdict-lv">Lv.' + analysis.version.level + "<small>/40</small></span>" : "") + "</div>" +
+      '<h2 class="verdict-title">' + esc(analysis.version.title) + "</h2>" +
+      (analysis.version.comment ? '<p class="verdict-comment">' + esc(analysis.version.comment) + "</p>" : "") +
+      '<p class="verdict-meta">' + esc(analysis.version.desc) + "</p></div>" +
+      '<div class="rating-stamp" aria-hidden="true">统计于<br>' + esc(stampDate) + "</div>" +
+      '<div class="summary">' + pools.map((k) => summaryCard(analysis.pools[k])).join("") + "</div></section>" +
+      '<section class="panel pool"><div class="pool-banner art-' + p.key + '"><div><small>' + (POOLS[p.key].limited ? "限时卡池" : "常驻卡池") + "</small><strong>" + POOLS[p.key].name + "</strong></div></div>" +
+      '<div class="pool-tabs" role="tablist">' +
+      pools.map((k) => '<button type="button" role="tab" class="tab' + (k === state.pool ? " is-active" : "") + '" aria-selected="' + (k === state.pool) + '" data-action="pool" data-pool="' + k + '">' + POOLS[k].name + "</button>").join("") +
+      '<span class="four-toggle">展示四星<button type="button" class="switch" role="switch" aria-checked="' + state.showFour + '" aria-label="展示四星" data-action="toggle-four"></button></span></div>' +
+      (p.total ? poolStats(p) : "") +
+      '<div class="list">' + (rows.length ? rows.join("") : '<p class="empty-pool">这个卡池还没有记录</p>') + "</div>" + more + "</section>" +
+      '<p class="note">官方记录只保留最近 6 个月，并有约 1 小时延迟。每次更新会和已保存的旧记录合并，越早开始记录，统计越完整。</p>';
+  }
+
+  function welcomeHtml() {
+    return '<section class="panel welcome"><p class="eyebrow">SILVER PALACE · 破幕记录</p><h1>看看你的破幕运气</h1>' +
+      "<p>导入 Silver Palace 的破幕记录，按卡池统计出金抽数、歪卡次数、保底进度和四星分布，还能生成分享图。</p>" +
+      '<div class="welcome-actions">' +
+      '<button type="button" class="welcome-card is-primary" data-action="open-import"><strong>导入我的破幕记录</strong><span>截图游戏里的破幕记录，网页自动识别</span></button>' +
+      '<button type="button" class="welcome-card" data-action="demo"><strong>先看看示例</strong><span>用随机数据预览效果</span></button></div>' +
+      '<ul class="feature-list"><li>支持限时剧目、限时独白、固定剧目、固定独白、首演剧目</li><li>记录只保存在你自己的浏览器里，可随时导出备份或删除</li><li>多次导入会自动合并，突破官方 6 个月的查询限制</li></ul></section>';
+  }
+
+  // ---------- dialogs ----------
+  function setImportMsg(text, kind) {
+    const el = $("#importMsg");
+    el.textContent = text || "";
+    el.className = "form-msg" + (kind === "error" ? " is-error" : kind === "ok" ? " is-ok" : "");
+  }
+  function openImport() {
+    setImportMsg("");
+    showImportTab(shots.rows ? "shot" : shots.tab || "video");
+    const dialog = $("#importDialog");
+    if (!dialog.open) dialog.showModal();
+  }
+
+  // ---------- screenshot import ----------
+  const shots = { files: [], rows: null, busy: false, tab: "video" };
+  const videos = {};
+  const RANK_LEVEL = { "3": 0, "4": 1, "4u": 2, "5": 3, "5u": 4 };
+
+  function showImportTab(tab) {
+    shots.tab = tab;
+    document.querySelectorAll('[data-action="import-tab"]').forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    $("#tabShot").hidden = tab !== "shot";
+    $("#tabVideo").hidden = tab !== "video" || !!shots.rows;
+    if (shots.rows) $("#tabShot").hidden = false;
+    $("#tabFile").hidden = tab !== "file";
+    $("#shotPick").hidden = !!shots.rows;
+    $("#shotReview").hidden = !shots.rows;
+  }
+
+  function addShots(fileList) {
+    const images = [...fileList].filter((f) => f && /^image\//.test(f.type));
+    if (!images.length) return false;
+    for (const file of images) {
+      if (shots.files.length >= 60) break;
+      shots.files.push({ file, url: URL.createObjectURL(file), status: "" });
+    }
+    setImportMsg("");
+    renderShots();
+    return true;
+  }
+
+  function renderShots() {
+    renderVideos();
+    renderShotList();
+  }
+  function renderVideos() {
+    document.querySelectorAll(".vid-slot").forEach((el) => {
+      const v = videos[el.dataset.pool];
+      el.classList.toggle("is-set", !!v);
+      el.classList.toggle("is-done", !!(v && v.done));
+      el.querySelector("span").textContent = v ? v.note || v.file.name : "选择视频";
+    });
+    const n = Object.keys(videos).length;
+    $("#videoStart").disabled = shots.busy || !n;
+    $("#videoStart").textContent = shots.busy ? "识别中…" : n ? "开始识别（" + n + " 段）" : "开始识别";
+  }
+  async function runVideoOcr() {
+    const keys = ["lc", "lm", "sc", "sm"].filter((k) => videos[k]);
+    if (shots.busy || !keys.length) return;
+    shots.busy = true;
+    setImportMsg("");
+    renderVideos();
+    const box = $("#videoProgress");
+    const prog = (ratio, text) => {
+      box.hidden = false;
+      box.querySelector("span").style.width = Math.round(ratio * 100) + "%";
+      box.querySelector("p").textContent = text;
+    };
+    prog(0.02, "正在加载识别组件…");
+    const all = [];
+    const errors = [];
+    try {
+      await SPOCR.preload();
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        try {
+          const res = await SPOCR.recognizeVideo(videos[k].file, {
+            pool: POOLS[k].name,
+            onProgress: (p, n, tot) => prog((i + p) / keys.length, "正在识别「" + POOLS[k].name + "」 " + Math.round(p * 100) + "% · 已读 " + n + (tot ? "/" + tot : "") + " 页"),
+          });
+          videos[k].done = true;
+          videos[k].note = "识别 " + res.rows.length + " 条" + (res.missing ? "（可能漏了 " + res.missing + " 页）" : "");
+          all.push(...res.rows);
+        } catch (error) {
+          videos[k].note = "识别失败";
+          errors.push(POOLS[k].name + "：" + error.message);
+        }
+        renderVideos();
+      }
+    } catch (error) {
+      errors.push(error.message);
+    }
+    shots.busy = false;
+    box.hidden = true;
+    renderVideos();
+    if (!all.length) {
+      setImportMsg(errors.join("；") || "没有识别到记录", "error");
+      return;
+    }
+    shots.rows = all;
+    shots.failed = 0;
+    openReview();
+    if (errors.length) setImportMsg(errors.join("；"), "error");
+  }
+  function renderShotList() {
+    $("#shotList").innerHTML = shots.files.map((s, i) =>
+      '<figure class="shot' + (s.status === "error" ? " is-error" : s.status === "done" ? " is-done" : "") + '"><img src="' + s.url + '" alt="截图 ' + (i + 1) + '">' +
+      "<figcaption>" + (s.note ? esc(s.note) : "第 " + (i + 1) + " 张") + "</figcaption>" +
+      (shots.busy ? "" : '<button type="button" class="shot-del" data-action="shot-del" data-index="' + i + '" aria-label="移除第 ' + (i + 1) + ' 张">×</button>') + "</figure>").join("");
+    $("#ocrStart").disabled = shots.busy || !shots.files.length;
+    $("#ocrStart").textContent = shots.busy ? "识别中…" : shots.files.length ? "开始识别（" + shots.files.length + " 张）" : "开始识别";
+    $("#shotClear").hidden = shots.busy || !shots.files.length;
+  }
+
+  function setProgress(ratio, text) {
+    const box = $("#ocrProgress");
+    box.hidden = ratio == null;
+    if (ratio == null) return;
+    box.querySelector("span").style.width = Math.round(Math.max(0, Math.min(1, ratio)) * 100) + "%";
+    box.querySelector("p").textContent = text;
+  }
+
+  async function runOcr() {
+    if (shots.busy || !shots.files.length) return;
+    shots.busy = true;
+    setImportMsg("");
+    renderShots();
+    const total = shots.files.length;
+    let loading = true;
+    SPOCR.onProgress = (m) => {
+      if (loading && m && typeof m.progress === "number" && /load|initializ/i.test(m.status || "")) setProgress(m.progress * 0.1, "正在加载识别组件…");
+    };
+    setProgress(0.02, "正在加载识别组件…");
+    const results = [];
+    try {
+      await SPOCR.preload();
+      loading = false;
+      for (let i = 0; i < total; i++) {
+        const item = shots.files[i];
+        try {
+          const rows = await SPOCR.recognize(item.file, (n, count) => setProgress(0.1 + (0.9 * (i + (n - 1) / count)) / total, "正在识别第 " + (i + 1) + "/" + total + " 张，第 " + n + "/" + count + " 行"));
+          item.status = "done";
+          item.note = "识别 " + rows.length + " 行";
+          results.push(rows);
+        } catch (error) {
+          item.status = "error";
+          item.note = "未识别";
+          item.error = error.message;
+        }
+        renderShots();
+      }
+    } catch (error) {
+      shots.busy = false;
+      setProgress(null);
+      renderShots();
+      setImportMsg(error.message, "error");
+      return;
+    }
+    shots.busy = false;
+    setProgress(null);
+    renderShots();
+    const rows = SPOCR.mergeShots(results);
+    const failed = shots.files.filter((s) => s.status === "error");
+    if (!rows.length) {
+      setImportMsg(failed[0]?.error || "没有识别到记录", "error");
+      return;
+    }
+    shots.rows = rows;
+    shots.failed = failed.length;
+    openReview();
+  }
+
+  function openReview() {
+    const account = currentAccount();
+    const uid = $("#reviewUid");
+    if (!uid.value) uid.value = account && !account.demo && account.uid !== "local" ? account.uid : "";
+    $("#nameList").innerHTML = SPOCR.names.map((n) => '<option value="' + esc(n) + '">').join("");
+    renderReview();
+    showImportTab("shot");
+  }
+
+  function renderReview() {
+    const rows = shots.rows || [];
+    const warn = rows.filter((r) => r.warn && (r.warn.name || r.warn.pool || r.warn.time)).length;
+    $("#reviewLead").innerHTML = "识别到 <strong>" + rows.length + "</strong> 条记录（已按时间合并重复截图）。" +
+      (warn ? "有 <strong>" + warn + "</strong> 条带黄色标记，可能识别不准，请对照截图检查。" : "请快速核对一遍再导入。") +
+      (shots.failed ? " 另有 " + shots.failed + " 张截图没识别出表格。" : "");
+    const pools = SPOCR.pools;
+    $("#reviewBody").innerHTML = rows.map((r, i) => {
+      const rk = r.rank + (r.up ? "u" : "");
+      const w = r.warn || {};
+      return '<tr data-index="' + i + '" class="rk-' + r.rank + '">' +
+        '<td><input class="' + (w.time ? "is-warn" : "") + '" data-field="time" value="' + esc(r.time) + '" aria-label="破幕时间"></td>' +
+        '<td><input class="name-in' + (w.name ? " is-warn" : "") + '" data-field="name" list="nameList" value="' + esc(r.name) + '" aria-label="名称"></td>' +
+        '<td><select data-field="rank" aria-label="星级">' + [["3", "3★"], ["4", "4★"], ["4u", "4★ UP"], ["5", "5★"], ["5u", "5★ UP"]].map(([v, t]) => '<option value="' + v + '"' + (v === rk ? " selected" : "") + ">" + t + "</option>").join("") + "</select></td>" +
+        '<td><select class="' + (w.pool ? "is-warn" : "") + '" data-field="pool" aria-label="破幕类型">' + pools.map((p) => "<option" + (p === r.pool ? " selected" : "") + ">" + p + "</option>").join("") + "</select></td>" +
+        '<td><select data-field="type" aria-label="类型">' + ["角色", "动机"].map((t) => "<option" + (t === r.type ? " selected" : "") + ">" + t + "</option>").join("") + "</select></td>" +
+        '<td><button type="button" class="row-del" data-action="review-del" aria-label="删除这一行">×</button></td></tr>';
+    }).join("");
+  }
+
+  function updateReviewField(el) {
+    const tr = el.closest("tr");
+    const row = shots.rows && shots.rows[Number(tr?.dataset.index)];
+    if (!row) return;
+    const field = el.dataset.field;
+    if (field === "rank") {
+      row.rank = Number(el.value[0]);
+      row.up = el.value.endsWith("u");
+      tr.className = "rk-" + row.rank;
+    } else row[field] = el.value.trim();
+    if (row.warn && field in row.warn) {
+      row.warn[field] = false;
+      el.classList.remove("is-warn");
+    }
+  }
+
+  function importReview() {
+    const rows = shots.rows || [];
+    const bad = rows.findIndex((r) => !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(normalizeTime(r.time)) || !r.name);
+    if (bad >= 0) {
+      setImportMsg("第 " + (bad + 1) + " 行的时间或名称不完整，请修正（时间格式如 2026-12-15 20:12:05）", "error");
+      $("#reviewBody").children[bad]?.querySelector(rows[bad].name ? '[data-field="time"]' : '[data-field="name"]')?.focus();
+      return;
+    }
+    const uid = $("#reviewUid").value.replace(/\D/g, "");
+    const list = rows.map((r) => ({ item_type_name: r.type, item_name: r.name, pool_type_name: r.pool, date: normalizeTime(r.time), level: RANK_LEVEL[r.rank + (r.up ? "u" : "")] ?? 0 }));
+    const ok = doImport(JSON.stringify({ role_id: uid || "local", list }));
+    if (ok) {
+      shots.rows = null;
+      shots.files.forEach((s) => URL.revokeObjectURL(s.url));
+      shots.files = [];
+      renderShots();
+    }
+  }
+
+  function doImport(text) {
+    try {
+      const result = importPayload(text);
+      state.pool = "lc";
+      render();
+      const msg = "导入成功：共 " + result.total + " 条，新增 " + result.added + " 条";
+      setImportMsg(msg, "ok");
+      toast(msg);
+      setTimeout(() => $("#importDialog").open && $("#importDialog").close(), 900);
+      return true;
+    } catch (error) {
+      setImportMsg(error.message, "error");
+      return false;
+    }
+  }
+
+  function openManage() {
+    const account = currentAccount();
+    const body = $("#manageBody");
+    if (!account) body.innerHTML = '<p class="lead">还没有任何数据。</p>';
+    else {
+      const analysis = analyzeAccount(account);
+      body.innerHTML = '<div class="manage-section"><h3>' + esc(account.nickname) + " · " + esc(account.demo ? "示例数据" : "角色ID " + account.uid) + "</h3>" +
+        '<div class="manage-grid">' + POOL_ORDER.map((k) => "<div><strong>" + fmtNum(analysis.pools[k].total) + "</strong>" + POOLS[k].name + "</div>").join("") + "</div>" +
+        "<p>最早记录 " + esc(analysis.first || "-") + "，最新记录 " + esc(analysis.last || "-") + "</p>" +
+        '<div class="btn-row"><button type="button" class="secondary-btn" data-action="rename">修改昵称</button><button type="button" class="secondary-btn" data-action="export">导出备份</button></div></div>' +
+        '<div class="manage-section"><h3>删除数据</h3><p>删除后无法恢复，建议先导出备份。备份文件可以在「导入记录」里重新导入。</p>' +
+        '<div class="btn-row"><button type="button" class="danger-btn" data-action="delete-account">删除当前账号</button><button type="button" class="danger-btn" data-action="delete-all">清空全部数据</button></div></div>';
+    }
+    const dialog = $("#manageDialog");
+    if (!dialog.open) dialog.showModal();
+  }
+
+  // ---------- share image ----------
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  const FONT = '"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun","PingFang SC","Microsoft YaHei",serif';
+  const TONES = { green: "#4f9a62", yellow: "#c9963a", red: "#b9463b", gold: "#b98a35" };
+
+  const shareArt = new Image();
+  shareArt.src = "assets/art/share.webp";
+  const headImgs = {};
+  function headImg(id) {
+    if (!headImgs[id]) {
+      headImgs[id] = new Image();
+      headImgs[id].src = "assets/ui/head/" + id + ".webp";
+    }
+    return headImgs[id];
+  }
+  const poolArt = {};
+  for (const k of ["lc", "lm", "sc", "sm"]) {
+    poolArt[k] = new Image();
+    poolArt[k].src = "assets/art/pool-" + k + ".webp";
+  }
+  function drawShare(account, analysis) {
+    const sections = ["lc", "lm", "sc", "sm"].map((k) => {
+      const p = analysis.pools[k];
+      const list = [];
+      if (p.total) list.push({ name: "已垫", pulls: p.current.pulls, current: true });
+      [...p.fives].reverse().slice(0, 5).forEach((f) => list.push(f));
+      return { key: k, list };
+    });
+    const ROW = 62;
+    const listH = sections.reduce((s, sec) => s + 48 + Math.max(1, sec.list.length) * ROW + 14, 0);
+    const W = 750;
+    const H = 600 + listH + 50;
+    const canvas = document.createElement("canvas");
+    canvas.width = W * 2;
+    canvas.height = H * 2;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#1a2236");
+    bg.addColorStop(0.5, "#111827");
+    bg.addColorStop(1, "#0b101c");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    if (shareArt.complete && shareArt.naturalWidth) {
+      const ih = (W / shareArt.naturalWidth) * shareArt.naturalHeight;
+      ctx.drawImage(shareArt, 0, 0, W, ih);
+      const fade = ctx.createLinearGradient(0, 0, 0, ih);
+      fade.addColorStop(0, "rgba(11,16,28,.45)");
+      fade.addColorStop(0.55, "rgba(11,16,28,.75)");
+      fade.addColorStop(1, "#0b101c");
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, W, ih + 1);
+    }
+    const glow = ctx.createRadialGradient(W * 0.85, 60, 10, W * 0.85, 60, 420);
+    glow.addColorStop(0, "rgba(241,215,155,.22)");
+    glow.addColorStop(1, "rgba(241,215,155,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#e3b866";
+    ctx.font = "600 22px " + FONT;
+    ctx.fillText("✦ 破幕分析", 36, 52);
+
+    roundRect(ctx, 36, 78, 92, 92, 14);
+    const ag = ctx.createLinearGradient(36, 78, 128, 170);
+    ag.addColorStop(0, "#e9c77d");
+    ag.addColorStop(1, "#9c6a2c");
+    ctx.fillStyle = ag;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,230,180,.8)";
+    ctx.stroke();
+    ctx.fillStyle = "#1b1410";
+    ctx.font = "800 44px " + FONT;
+    ctx.textAlign = "center";
+    ctx.fillText([...account.nickname][0] || "侦", 82, 140);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f6ead4";
+    ctx.font = "700 36px " + FONT;
+    ctx.fillText(account.nickname, 150, 118);
+    ctx.font = "400 21px " + FONT;
+    ctx.fillStyle = "rgba(246,234,212,.65)";
+    const uid = account.demo ? "示例数据" : String(account.uid).replace(/^(\d{3})\d+(\d{2})$/, "$1****$2");
+    ctx.fillText("角色ID: " + uid, 150, 154);
+
+    roundRect(ctx, 36, 194, W - 72, 82, 12);
+    ctx.fillStyle = "rgba(227,184,102,.08)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(227,184,102,.35)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    [["总破幕", fmtNum(analysis.total) + " 次"], ["出金", analysis.fiveCount + " 个"], ["生涯称号", analysis.career.title]].forEach(([label, value], i) => {
+      const cx = 36 + ((W - 72) / 3) * (i + 0.5);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(246,234,212,.6)";
+      ctx.font = "400 18px " + FONT;
+      ctx.fillText(label, cx, 226);
+      ctx.fillStyle = "#f6ead4";
+      ctx.font = "700 25px " + FONT;
+      ctx.fillText(value, cx, 260);
+    });
+    ctx.textAlign = "left";
+
+    const top = 300;
+    roundRect(ctx, 24, top, W - 48, H - top - 22, 18);
+    ctx.fillStyle = "rgba(18,25,42,.92)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(217,178,106,.4)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Verdict card, coloured by tier (mirrors .verdict in CSS).
+    const TIER = {
+      abyss: ["#ff6b6b", "#a3243b", "rgba(120,20,40,.75)"],
+      unlucky: ["#ffa26b", "#a4532a", "rgba(110,50,25,.7)"],
+      normal: ["#7fe0c4", "#2c8a72", "rgba(20,80,70,.7)"],
+      lucky: ["#ffe08a", "#c8902d", "rgba(120,85,20,.7)"],
+      godlike: ["#ffffff", "#e0a8ff", "rgba(90,40,130,.75)"],
+      pending: ["#d8deea", "#7a879f", "rgba(40,50,70,.7)"],
+    }[analysis.version.tier || "pending"];
+    const vx = 44, vy = top + 18, vw = W - 88, vh = 92;
+    roundRect(ctx, vx, vy, vw, vh, 12);
+    const vg = ctx.createLinearGradient(vx, vy, vx + vw, vy);
+    vg.addColorStop(0, TIER[2]);
+    vg.addColorStop(1, "rgba(18,25,42,.6)");
+    ctx.fillStyle = vg;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = TIER[1];
+    ctx.stroke();
+    ctx.font = "500 14px " + FONT;
+    ctx.fillStyle = TIER[0];
+    ctx.fillText("近 6 周 · 限时卡池判决" + (analysis.version.level ? "   Lv." + analysis.version.level + "/40" : ""), vx + 16, vy + 24);
+    ctx.save();
+    ctx.shadowColor = TIER[1];
+    ctx.shadowBlur = 14;
+    const tg = ctx.createLinearGradient(0, vy + 34, 0, vy + 70);
+    tg.addColorStop(0, "#fff");
+    tg.addColorStop(1, TIER[0]);
+    ctx.fillStyle = tg;
+    ctx.font = "900 30px " + FONT;
+    ctx.fillText(analysis.version.title, vx + 16, vy + 62, vw - 32);
+    ctx.restore();
+    ctx.fillStyle = "rgba(255,255,255,.88)";
+    ctx.font = "400 15px " + FONT;
+    ctx.fillText(analysis.version.comment || analysis.version.desc, vx + 16, vy + 84, vw - 32);
+
+    const keys = ["lc", "lm", "sc", "sm"];
+    const cw = (W - 96 - 30) / 4;
+    keys.forEach((k, i) => {
+      const pp = analysis.pools[k];
+      const pool = POOLS[k];
+      const x = 48 + i * (cw + 10);
+      const y = top + 116;
+      roundRect(ctx, x, y, cw, 150, 12);
+      ctx.save();
+      ctx.clip();
+      const art = poolArt[k];
+      if (art && art.complete && art.naturalWidth) {
+        const s = Math.max(cw / art.naturalWidth, 150 / art.naturalHeight);
+        ctx.drawImage(art, x + (cw - art.naturalWidth * s) / 2, y + (150 - art.naturalHeight * s) / 2, art.naturalWidth * s, art.naturalHeight * s);
+      } else {
+        ctx.fillStyle = "#1a2236";
+        ctx.fillRect(x, y, cw, 150);
+      }
+      const shade = ctx.createLinearGradient(0, y, 0, y + 150);
+      shade.addColorStop(0, "rgba(10,14,26,.3)");
+      shade.addColorStop(1, "rgba(10,14,26,.88)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(x, y, cw, 150);
+      ctx.restore();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f1d79b";
+      ctx.font = "700 20px " + FONT;
+      ctx.fillText(pool.short, x + cw / 2, y + 32);
+      ctx.fillStyle = "#fff";
+      ctx.font = "800 38px " + FONT;
+      ctx.fillText(fmtNum(pp.total), x + cw / 2, y + 80);
+      ctx.font = "400 16px " + FONT;
+      ctx.fillStyle = "rgba(233,237,245,.75)";
+      ctx.fillText(pool.limited ? "出金 " + pp.fives.length + " · 歪 " + pp.offCount : "出金 " + pp.fives.length, x + cw / 2, y + 112);
+      const avg = pool.limited ? pp.upAvg : pp.fiveAvg;
+      ctx.fillText((pool.limited ? "限定平均 " : "平均 ") + (avg != null ? avg.toFixed(1) : "-"), x + cw / 2, y + 136);
+    });
+    ctx.textAlign = "left";
+
+    let y = top + 296;
+    sections.forEach(({ key, list }) => {
+    ctx.fillStyle = "#f1d79b";
+    ctx.font = "700 22px " + FONT;
+    ctx.fillText(POOLS[key].name + " · 最近出金", 48, y + 6);
+    ctx.strokeStyle = "rgba(217,178,106,.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(48, y + 20);
+    ctx.lineTo(W - 48, y + 20);
+    ctx.stroke();
+    y += 22;
+    if (!list.length) {
+      ctx.fillStyle = "#a9b3c6";
+      ctx.font = "400 18px " + FONT;
+      ctx.fillText("还没有记录", 48, y + 38);
+    }
+    list.forEach((entry) => {
+      const head = !entry.current && HEADS[entry.name] && headImg(HEADS[entry.name]);
+      ctx.beginPath();
+      ctx.arc(76, y + 34, 25, 0, Math.PI * 2);
+      if (entry.current) ctx.fillStyle = "#2a3349";
+      else {
+        const hue = hashHue(entry.name);
+        const g = ctx.createLinearGradient(48, y + 10, 104, y + 66);
+        g.addColorStop(0, "hsl(" + ((hue + 30) % 360) + " 55% 58%)");
+        g.addColorStop(1, "hsl(" + hue + " 45% 32%)");
+        ctx.fillStyle = g;
+      }
+      ctx.fill();
+      if (head && head.complete && head.naturalWidth) {
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(head, 51, y + 9, 50, 50);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(76, y + 34, 25, 0, Math.PI * 2);
+      }
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(217,178,106,.75)";
+      ctx.stroke();
+      if (!(head && head.complete && head.naturalWidth)) {
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "center";
+        ctx.font = "800 24px " + FONT;
+        ctx.fillText(entry.current ? "?" : [...entry.name][0], 76, y + 43);
+      }
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#e9edf5";
+      ctx.font = "600 18px " + FONT;
+      ctx.fillText(entry.current ? "至今" : entry.name, 114, y + 28, 160);
+      ctx.fillStyle = "#a9b3c6";
+      ctx.font = "400 15px " + FONT;
+      ctx.fillText(entry.current ? "当前已垫" : entry.time.slice(0, 10), 114, y + 50);
+      const bx = 280;
+      const maxW = W - bx - 110;
+      const bw = Math.max(84, Math.min(1, entry.pulls / POOLS[key].max) * maxW);
+      roundRect(ctx, bx, y + 14, bw, 40, 6);
+      ctx.fillStyle = TONES[barTone(entry.pulls, key)];
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "800 22px " + FONT;
+      ctx.fillText(entry.pulls + " 抽", bx + 14, y + 42);
+      if (entry.off) {
+        const tx = bx + bw + 30;
+        ctx.beginPath();
+        ctx.arc(tx, y + 34, 19, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(166,63,72,.25)";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#c7535c";
+        ctx.stroke();
+        ctx.fillStyle = "#ff9aa0";
+        ctx.textAlign = "center";
+        ctx.font = "800 19px " + FONT;
+        ctx.fillText("歪", tx, y + 41);
+        ctx.textAlign = "left";
+      }
+      y += ROW;
+    });
+    if (!list.length) y += ROW;
+    y += 40;
+    });
+
+    ctx.fillStyle = "rgba(201,210,226,.55)";
+    ctx.textAlign = "center";
+    ctx.font = "400 16px " + FONT;
+    ctx.fillText("统计于 " + fmtTime(new Date()).slice(0, 10) + " · " + location.host, W / 2, H - 6);
+    return canvas;
+  }
+
+  async function openShare() {
+    const account = currentAccount();
+    if (!account) return;
+    const analysis = analyzeAccount(account);
+    const heads = [];
+    for (const k of ["lc", "lm", "sc", "sm"]) for (const f of analysis.pools[k].fives.slice(-5)) if (HEADS[f.name]) heads.push(headImg(HEADS[f.name]));
+    await Promise.all([shareArt, ...Object.values(poolArt), ...heads].map((img) => img.complete ? null : new Promise((resolve) => { img.addEventListener("load", resolve); img.addEventListener("error", resolve); setTimeout(resolve, 3000); })));
+    const canvas = drawShare(account, analysis);
+    $("#shareImg").src = canvas.toDataURL("image/png");
+    state.shareBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const file = state.shareBlob ? new File([state.shareBlob], "破幕分析.png", { type: "image/png" }) : null;
+    state.canNativeShare = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    $("#shareDialog").showModal();
+  }
+
+  // ---------- demo ----------
+  function mulberry32(seed) {
+    let a = seed;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const DEMO_VERSION = 2;
+  function makeDemo() {
+    const rnd = mulberry32(20261215);
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const fourChars = ["边沁", "尔阁", "法索", "考狄莱", "劳伦", "古科", "菲斯", "皮西"];
+    const fourMotives = ["办公室之谜", "假真心之谜", "心跳率之谜", "青春期之谜", "形式主义之谜", "象牙塔之谜"];
+    const threes = ["旧报纸", "生锈的钥匙", "褪色的票根", "空墨水瓶", "怀表齿轮", "破损的手套"];
+    const plan = [
+      { p: "lc", pulls: 238, days: 170, max: 100, soft: 75, ups: ["灰姑娘", "红蔷薇", "卡芯莎"], offs: ["馨西亚二世", "库拉蒂", "汀思黎"], kind: "角色", four: fourChars },
+      { p: "lm", pulls: 96, days: 150, max: 80, soft: 60, ups: ["石中流火之谜", "血洗礼之谜"], offs: ["爱与死之谜", "秩序与罚之谜"], kind: "动机", four: fourMotives },
+      { p: "sc", pulls: 130, days: 175, max: 80, soft: 66, ups: ["汀思黎", "雷可司", "摩戈"], offs: [], kind: "角色", four: fourChars },
+      { p: "sm", pulls: 42, days: 120, max: 80, soft: 66, ups: ["午间梦之谜", "骑士精神之谜"], offs: [], kind: "动机", four: fourMotives },
+      { p: "nb", pulls: 50, days: 178, max: 50, soft: 40, ups: ["库拉蒂", "雷可司"], offs: [], kind: "角色", four: fourChars },
+    ];
+    const now = Date.now();
+    const raw = [];
+    for (const cfg of plan) {
+      let pity = 0;
+      let pity4 = 0;
+      let guaranteed = false;
+      const start = now - cfg.days * 86400000;
+      for (let i = 0; i < cfg.pulls; i += 10) {
+        const time = fmtTime(new Date(start + ((i / cfg.pulls) * cfg.days + rnd() * 0.8) * 86400000));
+        for (let j = 0; j < 10 && i + j < cfg.pulls; j += 1) {
+          pity += 1;
+          pity4 += 1;
+          const p5 = pity >= cfg.max ? 1 : 0.012 + Math.max(0, pity - cfg.soft) * 0.08;
+          let item;
+          if (rnd() < p5) {
+            const progress = (i + j) / cfg.pulls;
+            const isUp = !cfg.offs.length || guaranteed || rnd() < 0.5;
+            const name = isUp ? cfg.ups[Math.min(cfg.ups.length - 1, Math.floor(progress * cfg.ups.length))] : pick(cfg.offs);
+            guaranteed = cfg.offs.length ? !isUp : false;
+            item = { item_type_name: cfg.kind, item_name: name, level: isUp && cfg.offs.length ? 4 : 3 };
+            pity = 0;
+            pity4 = 0;
+          } else if (pity4 >= 10 || rnd() < 0.06) {
+            const up = rnd() < 0.5;
+            item = { item_type_name: cfg.kind, item_name: pick(cfg.four), level: up ? 2 : 1 };
+            pity4 = 0;
+          } else item = { item_type_name: "动机", item_name: pick(threes), level: 0 };
+          item.pool_type_name = POOLS[cfg.p].name;
+          item.date = time;
+          raw.push(item);
+        }
+      }
+    }
+    raw.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    delete state.data.accounts.demo;
+    const account = ensureAccount("demo", { nickname: "示例侦探" });
+    account.demo = true;
+    account.demoVersion = DEMO_VERSION;
+    mergeRows(account, normalizeList(raw));
+    state.data.current = "demo";
+    saveData();
+  }
+
+  // ---------- events ----------
+  document.addEventListener("click", async (event) => {
+    const target = event.target.closest("[data-action]");
+    if (!target) return;
+    const account = currentAccount();
+    switch (target.dataset.action) {
+      case "open-import":
+        openImport();
+        break;
+      case "open-manage":
+        openManage();
+        break;
+      case "demo":
+        makeDemo();
+        state.pool = "lc";
+        render();
+        toast("已载入示例数据");
+        break;
+      case "clear-demo":
+        delete state.data.accounts.demo;
+        state.data.current = null;
+        saveData();
+        render();
+        break;
+      case "import-tab":
+        setImportMsg("");
+        showImportTab(target.dataset.tab);
+        break;
+      case "ocr-start":
+        runOcr();
+        break;
+      case "video-start":
+        runVideoOcr();
+        break;
+      case "shot-clear":
+        shots.files.forEach((s) => URL.revokeObjectURL(s.url));
+        shots.files = [];
+        setImportMsg("");
+        renderShots();
+        break;
+      case "shot-del": {
+        const [removed] = shots.files.splice(Number(target.dataset.index), 1);
+        if (removed) URL.revokeObjectURL(removed.url);
+        renderShots();
+        break;
+      }
+      case "review-del":
+        shots.rows.splice(Number(target.closest("tr").dataset.index), 1);
+        renderReview();
+        break;
+      case "review-add": {
+        const last = shots.rows[shots.rows.length - 1];
+        shots.rows.push({ type: "动机", name: "", rank: 3, up: false, pool: last ? last.pool : "限时剧目", time: last ? last.time : "", warn: { name: true, pool: false, time: true } });
+        renderReview();
+        $("#reviewBody").lastElementChild?.querySelector('[data-field="name"]')?.focus();
+        break;
+      }
+      case "review-back":
+        shots.rows = null;
+        setImportMsg("");
+        shots.files.forEach((s) => {
+          s.status = "";
+          s.note = "";
+        });
+        renderShots();
+        showImportTab("shot");
+        break;
+      case "review-import":
+        importReview();
+        break;
+      case "paste-import":
+        try {
+          const text = await navigator.clipboard.readText();
+          if (!text.trim()) throw new Error("empty");
+          doImport(text);
+        } catch {
+          setImportMsg("浏览器没有允许读取剪贴板。请展开下方「手动粘贴 JSON 内容」，按 Ctrl+V 粘贴后导入。", "error");
+          $(".manual").open = true;
+        }
+        break;
+      case "manual-import":
+        doImport($("#manualText").value);
+        break;
+      case "share":
+        openShare();
+        break;
+      case "download-share":
+        if (state.shareBlob) download("破幕分析_" + (account?.demo ? "示例" : account?.uid) + ".png", state.shareBlob);
+        break;
+      case "feishu-share":
+        if (!state.shareBlob) break;
+        if (state.canNativeShare && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
+          try {
+            await navigator.share({ files: [new File([state.shareBlob], "破幕分析.png", { type: "image/png" })], title: "我的破幕分析" });
+            break;
+          } catch (e) {
+            if (e && e.name === "AbortError") break;
+          }
+        }
+        let copied = false;
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": state.shareBlob })]);
+          copied = true;
+        } catch {
+          download("破幕分析_" + (account?.demo ? "示例" : account?.uid) + ".png", state.shareBlob);
+        }
+        $("#shareHint").textContent = copied ? "✓ 图片已复制，正在打开飞书：选择聊天后按 Ctrl+V 发送" : "✓ 图片已保存到本地，正在打开飞书：把图片拖进聊天即可";
+        $("#shareHint").hidden = false;
+        setTimeout(() => {
+          const a = document.createElement("a");
+          a.href = "feishu://";
+          a.rel = "noopener";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }, 300);
+        break;
+      case "pool":
+        state.pool = target.dataset.pool;
+        state.limit = 20;
+        savePrefs();
+        render();
+        break;
+      case "toggle-four":
+        state.showFour = !state.showFour;
+        savePrefs();
+        render();
+        break;
+      case "more":
+        state.limit += 30;
+        render();
+        break;
+      case "pick-avatar":
+        openAvatarPicker();
+        break;
+      case "set-avatar":
+        if (account) {
+          account.avatar = target.dataset.name;
+          saveData();
+          render();
+          $("#avatarDialog").close();
+        }
+        break;
+      case "rename": {
+        if (!account) return;
+        const name = prompt("输入昵称（最多 12 个字）", account.nickname);
+        if (name && name.trim()) {
+          account.nickname = [...name.trim()].slice(0, 12).join("");
+          saveData();
+          render();
+          if ($("#manageDialog").open) openManage();
+        }
+        break;
+      }
+      case "export":
+        if (account) exportBackup(account);
+        break;
+      case "delete-account":
+        if (account && confirm("确定删除「" + account.nickname + "」的全部破幕记录吗？此操作无法撤销。")) {
+          delete state.data.accounts[account.uid];
+          state.data.current = null;
+          saveData();
+          $("#manageDialog").close();
+          render();
+          toast("已删除");
+        }
+        break;
+      case "delete-all":
+        if (confirm("确定清空本浏览器里保存的全部破幕数据吗？此操作无法撤销。")) {
+          state.data = { current: null, accounts: {} };
+          saveData();
+          $("#manageDialog").close();
+          render();
+          toast("已清空全部数据");
+        }
+        break;
+      default:
+        break;
+    }
+  });
+
+  document.addEventListener("change", (event) => {
+    if (event.target.closest("#reviewBody") && event.target.dataset.field) {
+      updateReviewField(event.target);
+      return;
+    }
+    if (event.target.matches('[data-role="account"]')) {
+      state.data.current = event.target.value;
+      state.limit = 20;
+      saveData();
+      render();
+    }
+  });
+  document.querySelectorAll("dialog").forEach((dialog) =>
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    }),
+  );
+  $("#fileInput").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 40 * 1024 * 1024) return setImportMsg("文件太大了（超过 40MB）", "error");
+    doImport(await file.text());
+  });
+  document.querySelectorAll(".vid-input").forEach((input) => input.addEventListener("change", (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file || shots.busy) return;
+    if (!/^video\//.test(file.type) && !/\.(mp4|webm|mov|mkv)$/i.test(file.name)) return setImportMsg("请选择视频文件（MP4 / WebM）", "error");
+    videos[event.target.dataset.pool] = { file };
+    setImportMsg("");
+    renderVideos();
+  }));
+  $("#shotInput").addEventListener("change", (event) => {
+    addShots(event.target.files);
+    event.target.value = "";
+  });
+  const drop = $("#shotDrop");
+  drop.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    drop.classList.add("is-over");
+  });
+  drop.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    drop.classList.remove("is-over");
+    if (!shots.busy && !addShots(event.dataTransfer.files)) setImportMsg("请拖入图片文件（PNG / JPG）", "error");
+  });
+  document.addEventListener("paste", (event) => {
+    if (shots.busy || shots.rows) return;
+    const files = [...(event.clipboardData?.items || [])].filter((it) => it.kind === "file").map((it) => it.getAsFile());
+    if (!files.some((f) => f && /^image\//.test(f.type))) return;
+    event.preventDefault();
+    if (!$("#importDialog").open) openImport();
+    showImportTab("shot");
+    addShots(files);
+    toast("已粘贴截图");
+  });
+  document.addEventListener("input", (event) => {
+    if (event.target.closest("#reviewBody") && event.target.dataset.field && event.target.tagName === "INPUT") updateReviewField(event.target);
+  });
+  renderShots();
+  // Repair OCR names saved by older versions (e.g. "从站女会" -> "灰姑娘", "汀转生" -> "汀思黎").
+  let repaired = 0;
+  for (const acc of Object.values(state.data.accounts)) {
+    if (acc.demo) continue;
+    for (const it of acc.items) {
+      const fix = SPOCR.fixName(it.raw || it.n, it.r, POOLS[it.p]?.name);
+      if (fix) {
+        it.n = fix.name;
+        if (fix.type) it.k = fix.type;
+        repaired++;
+      }
+    }
+  }
+  if (repaired) {
+    state.cache.key = "";
+    saveData();
+  }
+  if (state.data.accounts.demo && state.data.accounts.demo.demoVersion !== DEMO_VERSION) {
+    const wasCurrent = state.data.current === "demo";
+    makeDemo();
+    if (!wasCurrent) state.data.current = Object.keys(state.data.accounts).find((k) => k !== "demo") || "demo";
+    saveData();
+  }
+  render();
+})();
+
+</script>
+</body>
+</html>
