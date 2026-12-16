@@ -7,6 +7,25 @@
 <title>破幕分析 · Silver Palace</title>
 <meta name="description" content="导入 Silver Palace 的破幕记录，按卡池统计出金抽数、歪卡次数、保底进度和四星分布。数据只保存在你的浏览器里。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231b1410'/%3E%3Cpath d='M32 8l6 18 18 6-18 6-6 18-6-18-18-6 18-6z' fill='%23e3b866'/%3E%3C/svg%3E">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<style>
+html.share-locked body > :not(#shareGate) { display: none !important; }
+#shareGate { display: none; }
+html.share-locked #shareGate { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at top, #4a3520, #120d09 70%); font-family: system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
+.share-card { width: min(360px, 100%); padding: 28px 24px; border: 1px solid rgba(227,184,102,.55); border-radius: 18px; background: rgba(27,20,16,.92); box-shadow: 0 20px 60px rgba(0,0,0,.45); color: #f6e7c8; text-align: center; }
+.share-card h1 { margin: 0 0 8px; font-size: 22px; letter-spacing: 2px; }
+.share-card p { margin: 0 0 20px; color: #c9b38f; font-size: 14px; }
+.share-card input { box-sizing: border-box; width: 100%; padding: 12px 14px; border: 1px solid rgba(227,184,102,.45); border-radius: 10px; background: #fffaf1; color: #3d2f22; font-size: 18px; text-align: center; letter-spacing: 6px; }
+.share-card button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 10px; background: #e3b866; color: #24190f; font-size: 16px; font-weight: 700; cursor: pointer; }
+.share-card .share-error { min-height: 20px; margin: 10px 0 0; color: #ff9b8a; font-size: 13px; }
+</style>
+<script>
+(function () {
+  var key = "sp-share-ok-v1";
+  try { if (localStorage.getItem(key) === "1") return; } catch (e) {}
+  document.documentElement.classList.add("share-locked");
+})();
+</script>
 <style>
 :root {
   --blue-1: #24190f;
@@ -557,6 +576,35 @@ dialog.sheet::backdrop { background: rgba(6,9,18,.7); }
 </style>
 </head>
 <body>
+<div id="shareGate" role="dialog" aria-modal="true" aria-labelledby="shareGateTitle">
+  <form class="share-card" id="shareGateForm">
+    <h1 id="shareGateTitle">破幕分析</h1>
+    <p>请输入分享密码</p>
+    <input id="shareGatePass" type="password" inputmode="numeric" autocomplete="off" aria-label="分享密码" autofocus>
+    <button type="submit">进入</button>
+    <div class="share-error" id="shareGateError" role="alert"></div>
+  </form>
+</div>
+<script>
+(function () {
+  var key = "sp-share-ok-v1";
+  var hash = "a1406a8a1fbc4b195090eab18e3a574f857bbe07db77f86eaa1b0944394d1351";
+  var form = document.getElementById("shareGateForm");
+  var input = document.getElementById("shareGatePass");
+  var error = document.getElementById("shareGateError");
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var value = input.value.trim();
+    if (!window.crypto || !crypto.subtle) { error.textContent = "当前浏览器不支持，请换一个浏览器打开"; return; }
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode("silverpalace:" + value)).then(function (buf) {
+      if (hex(buf) !== hash) { error.textContent = "密码不正确"; input.select(); return; }
+      try { localStorage.setItem(key, "1"); } catch (e) {}
+      document.documentElement.classList.remove("share-locked");
+    });
+  });
+})();
+</script>
 <div class="app">
   <header class="hero">
     <div class="topbar">
